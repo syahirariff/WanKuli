@@ -1,4 +1,4 @@
-// Office Kuli's chat: files, stop, replies and the text renderer. Has its own ports, so it can run beside the other tests.
+// Wan Sdn Bhd's chat: files, stop, replies and the text renderer. Has its own ports, so it can run beside the other tests.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { linkSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -45,9 +45,9 @@ before(async () => {
 });
 after(async () => { await new Promise((r) => { office.once("exit", r); office.kill(); }); fake.closeAllConnections(); fake.close(); rmSync(data, { recursive: true, force: true }); });
 
-test("the page is called Office Kuli and serves the chat code", async () => {
+test("the page is called Wan Sdn Bhd and serves the chat code", async () => {
   const page = (await raw("/")).bytes.toString();
-  assert.match(page, /<title>Office Kuli<\/title>/); assert.match(page, /<h1>Office Kuli<\/h1>/); assert.doesNotMatch(page, /Kuli Luqmansaib/);
+  assert.match(page, /<title>Wan Sdn Bhd<\/title>/); assert.match(page, /<h1>Wan Sdn Bhd<\/h1>/); assert.doesNotMatch(page, /Kuli Luqmansaib/);
   assert.equal((await raw("/chat.js")).status, 200);
 });
 test("saves an added file under a safe name and gives only pictures back as pictures", async () => {

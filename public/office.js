@@ -468,7 +468,6 @@ async function showView() {
       $("stage").hidden = false;
       if (view === "room") {
         room = createOffice($("stage"), { onPick: openAgent, teamOf: team, teamColour, teamOrder: teamPlace, safeInsets });
-        room.sky(document.body.dataset.sky);
         $("stage").querySelector("canvas").addEventListener("webglcontextlost", () => { if (room) { view = "simple"; showView(); } });
       }
     } catch (error) { console.error("3D room did not open:", error); room = null; view = "simple"; $("view").title = "The 3D room did not open. Reload the page to try again."; }
@@ -709,7 +708,7 @@ function announceChanges() {
   for (const [type, id] of events) {
     try {
       const note = new Notification(nameOf(id) + (type === "needs" ? " needs you" : " replied"),
-        { body: "Office Kuli", silent: true });
+        { body: "Wan Sdn Bhd", silent: true });
       note.onclick = () => { window.focus(); note.close(); };
     } catch { /* Windows notifications can be unavailable. */ }
   }
@@ -1073,10 +1072,8 @@ $("disconnect").onclick = async () => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
 
 function tick() {
-  const now = new Date(), hour = now.getHours();
+  const now = new Date();
   $("clock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const sky = hour >= 7 && hour < 18 ? "day" : hour === 6 || hour === 18 || hour === 19 ? "dusk" : "night";
-  if (document.body.dataset.sky !== sky) { document.body.dataset.sky = sky; room?.sky(sky); }
 }
 tick();
 setInterval(tick, 10000);

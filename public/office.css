@@ -5,7 +5,7 @@ font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink)}
 [hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:linear-gradient(135deg,#dcefe9,#f7efdd 50%,#fbe3d3)}
 body[data-sky=dusk]{background:linear-gradient(135deg,#f3dcd8,#fbe6c8 50%,#f7cfae);--glass-bg:rgba(255,250,244,.68);--glass-big-bg:rgba(255,250,244,.66);--glass-btn:rgba(255,250,244,.76);--glass-edge:rgba(255,255,255,.68)}
-body[data-sky=night]{background:linear-gradient(135deg,#b9c8dc,#cfd3df 50%,#dccfd0);--glass-bg:rgba(18,27,40,.64);--glass-big-bg:rgba(16,24,36,.68);--glass-btn:rgba(18,27,40,.72);--glass-btn-hover:rgba(28,41,60,.88);--glass-edge:rgba(255,255,255,.26);--glass-shadow:0 14px 36px rgba(5,10,20,.34),inset 0 1px 0 rgba(255,255,255,.2);--glass-ink:#f3f6fa;--glass-soft:#c0cedd;--glass-line:rgba(255,255,255,.16);--glass-scroll:rgba(255,255,255,.28)}
+body[data-sky=night]{background:radial-gradient(circle at 8% 14%,#fff 1.5px,transparent 2.2px),radial-gradient(circle at 21% 62%,#ffe6c4 1px,transparent 1.7px),radial-gradient(circle at 33% 9%,#cfdcff 1px,transparent 1.7px),radial-gradient(circle at 46% 81%,#fff 1.5px,transparent 2.2px),radial-gradient(circle at 57% 27%,#ffe6c4 1px,transparent 1.7px),radial-gradient(circle at 63% 68%,#cfdcff 1px,transparent 1.7px),radial-gradient(circle at 74% 12%,#fff 1.5px,transparent 2.2px),radial-gradient(circle at 82% 44%,#ffe6c4 1px,transparent 1.7px),radial-gradient(circle at 91% 77%,#cfdcff 1px,transparent 1.7px),radial-gradient(circle at 96% 21%,#fff 1.5px,transparent 2.2px),radial-gradient(circle at 14% 88%,#ffe6c4 1px,transparent 1.7px),radial-gradient(circle at 39% 42%,#cfdcff 1px,transparent 1.7px),radial-gradient(circle at 78% 6%,#3a2c6a80,transparent 38%),radial-gradient(circle at 12% 92%,#14506480,transparent 42%),linear-gradient(135deg,#070a16,#0e1428 55%,#171230);background-size:430px 430px,370px 370px,510px 510px,460px 460px,390px 390px,530px 530px,410px 410px,480px 480px,350px 350px,560px 560px,440px 440px,500px 500px,auto,auto,auto;--glass-bg:rgba(18,27,40,.64);--glass-big-bg:rgba(16,24,36,.68);--glass-btn:rgba(18,27,40,.72);--glass-btn-hover:rgba(28,41,60,.88);--glass-edge:rgba(255,255,255,.26);--glass-shadow:0 14px 36px rgba(5,10,20,.34),inset 0 1px 0 rgba(255,255,255,.2);--glass-ink:#f3f6fa;--glass-soft:#c0cedd;--glass-line:rgba(255,255,255,.16);--glass-scroll:rgba(255,255,255,.28)}
 h1,h2,time{font-family:Bahnschrift,"Segoe UI",sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px}
@@ -335,7 +335,7 @@ body[data-sky=night] :is(header>button,.top-bar>button)[aria-pressed=true]{borde
 #connection::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:#2e9a62;box-shadow:0 0 0 3px rgba(46,154,98,.22)}
 body:has(#talk:empty) #connection::before{background:#8b9996;box-shadow:0 0 0 3px rgba(139,153,150,.22)}
 #summary.needs{color:#a33a12}
-body[data-sky=night] #summary.needs{color:#8a2c0a}
+body[data-sky=night] :is(h1,time){color:#e9eef7}body[data-sky=night] #summary{color:#c0cedd}body[data-sky=night] #summary.needs{color:#ffb49a}body[data-sky=night] .top-bar{background:rgba(255,255,255,.08)}
 #connection.stale::before,body:has(#notice:not([hidden])) #connection::before{background:#d58718;box-shadow:0 0 0 3px rgba(213,135,24,.24)}
 body:has(#notice.bad:not([hidden])) #connection::before{background:#d0453a;box-shadow:0 0 0 3px rgba(208,69,58,.24)}
 

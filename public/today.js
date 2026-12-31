@@ -1,4 +1,4 @@
-// Daily summary ("Today") button and floating glass panel for Office Kuli.
+// Daily summary ("Today") button and floating glass panel for Wan Sdn Bhd.
 // Uses only real server data from state.taskList via the shared "office:state" event.
 
 const TEAM_COLOURS = { Claude: "#d9773f", Codex: "#3f8f8a", Gemini: "#5b78c9", OpenCode: "#8a6bb1", Zer: "#b58a1c" };

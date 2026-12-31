@@ -1,4 +1,4 @@
-// Office Kuli: a small local server between the office page and OpenBot's MCP access.
+// Wan Sdn Bhd: a small local server between the office page and OpenBot's MCP access.
 // The API key stays here. It is never sent to the page. No packages needed (Node 18+).
 import { createServer, request as httpRequest } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -788,7 +788,7 @@ const server = createServer(async (req, res) => {
   }
 });
 server.on("error", (error) => {
-  console.error(error.code === "EADDRINUSE" ? `Office Kuli is already open: http://127.0.0.1:${PORT}` : error.message);
+  console.error(error.code === "EADDRINUSE" ? `Wan Sdn Bhd is already open: http://127.0.0.1:${PORT}` : error.message);
   process.exit(1);
 });
-server.listen(PORT, "127.0.0.1", () => console.log(`Office Kuli is open: http://127.0.0.1:${PORT}  (close this window to stop it)`));
+server.listen(PORT, "127.0.0.1", () => console.log(`Wan Sdn Bhd is open: http://127.0.0.1:${PORT}  (close this window to stop it)`));
