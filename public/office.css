@@ -399,7 +399,17 @@ body[data-sky=night] .desk:not(.busy,.waiting,.new) .status{background:rgba(255,
 #crisis[data-red=false] b{color:#8dffc0}#crisis[data-red=false] span{color:#d9f7e8}
 #mission{position:absolute;top:186px;z-index:14;transform:translateX(-50%);width:min(680px,var(--room,90vw),var(--fit,680px));min-width:240px;margin:0;border-radius:16px;overflow:hidden;border:2px solid #8fdcff;background:#0d1636;box-shadow:0 18px 60px rgba(4,10,30,.6);pointer-events:none}
 #mission canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
-@media(prefers-reduced-motion:reduce){#crisis-edge{animation:none;opacity:.6}}
+#villains{color-scheme:dark;scrollbar-width:thin;width:min(1100px,calc(100vw - 28px));max-height:calc(100dvh - 40px);margin:auto;padding:0;border:2px solid #ff8a78;border-radius:18px;background:#14182b;color:#fff;box-shadow:0 24px 80px rgba(0,0,0,.55);overflow:auto}
+#villains::backdrop{background:rgba(6,8,20,.66)}
+.villains-head{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px 12px 20px;background:#14182b}
+#villains h2{margin:0;font-size:21px;color:#fff}#villains p{margin:2px 0 0;font-size:13.5px;color:#ccd6ee}
+#villains button{color:#fff;font:inherit;cursor:pointer}#villains .villains-close{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);font-size:21px;line-height:1}
+.villains-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px;padding:4px 20px 20px}
+#villains .villains-grid button{display:grid;align-content:start;gap:4px;padding:0 0 11px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:#1f2540;text-align:left;overflow:hidden;transition:transform .14s,border-color .14s}
+#villains .villains-grid button:hover:not(:disabled),#villains .villains-grid button:focus-visible{border-color:#ff8a78;transform:translateY(-2px)}#villains .villains-grid button:disabled{opacity:.5;cursor:default}#villains :focus-visible{outline:3px solid #ffd479;outline-offset:2px}
+.villains-grid canvas{display:block;width:100%;height:auto;margin-bottom:5px}.villains-grid b{padding:0 12px;font-size:15.5px}.villains-grid small{padding:0 12px;font-size:12.5px;line-height:1.35;color:#ccd6ee}
+@media(max-width:480px){.villains-grid{grid-template-columns:repeat(2,1fr);gap:9px;padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){#crisis-edge{animation:none;opacity:.6}#villains .villains-grid button{transition:none}}
 /* Power Lab: training on dummy bots */
 #lab{position:absolute;top:56px;left:14px;bottom:auto;width:306px;max-width:calc(100% - 28px);max-height:calc(100% - 70px);z-index:25}
 #lab[hidden],#lab [hidden]{display:none}

@@ -734,7 +734,7 @@ const pages = {
   "/board.css": ["board.css", "text/css; charset=utf-8"],
   "/today.css": ["today.css", "text/css; charset=utf-8"],
   "/sign.png": ["sign.png", "image/png"],
-  ...Object.fromEntries(["agents.js", "board.js", "today.js", "office.js", "chat.js", "office3d.js", "emblems.js", "vendor/three.module.js", "vendor/three.core.js", "vendor/OrbitControls.js", "vendor/RoundedBoxGeometry.js"]
+  ...Object.fromEntries(["agents.js", "board.js", "today.js", "office.js", "chat.js", "office3d.js", "emblems.js", "villains.js", "vendor/three.module.js", "vendor/three.core.js", "vendor/OrbitControls.js", "vendor/RoundedBoxGeometry.js"]
     .map((file) => [`/${file}`, [file, "text/javascript; charset=utf-8"]])),
 };
 

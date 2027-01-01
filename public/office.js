@@ -1,5 +1,6 @@
 import { bare, copyButton, fileChip, markdown, ownFiles, personText, splitFiles } from "./chat.js";
 import { emblem, hasEmblem } from "./emblems.js";
+import { villainMissions } from "./villains.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -1182,8 +1183,8 @@ update();
 // this part shows the message and draws the mission. By the button, and by itself now and then.
 {
   const CALLS = [
-    { kind: "VILLAIN ATTACK", scene: "robot", title: "Captain Rust attacks the city!", detail: "His giant robot is breaking the towers.", order: "A giant robot in the city. Everyone, to the jet!", bar: "ROBOT POWER", win: "The robot is broken. The city is safe." },
-    { kind: "VILLAIN ATTACK", scene: "ships", title: "Queen Zorbina is attacking!", detail: "Three of her ships are over the city.", order: "Three enemy ships. We stop them now!", bar: "ENEMY SHIPS", win: "All three ships are down. The city is safe." },
+    { kind: "VILLAIN ATTACK", scene: "robot", title: "Captain Rust attacks the city!", detail: "His giant robot is breaking the towers.", order: "A giant robot in the city. Everyone, to the jet!", bar: "ROBOT POWER", win: "The robot is broken. The city is safe.", face: [392, 62, 120] },
+    { kind: "VILLAIN ATTACK", scene: "ships", title: "Queen Zorbina is attacking!", detail: "Three of her ships are over the city.", order: "Three enemy ships. We stop them now!", bar: "ENEMY SHIPS", win: "All three ships are down. The city is safe.", face: [320, 50, 112] },
     { kind: "HELP NEEDED", scene: "fire", title: "Fire in a tall building!", detail: "Five people are stuck on the roof.", order: "Five people need us. Move, move!", bar: "PEOPLE STILL ON THE ROOF", win: "All five people are safe." },
     { kind: "HELP NEEDED", scene: "bridge", title: "A bus hangs from a broken bridge!", detail: "There are children on the bus.", order: "Children on that bus. No time to lose!", bar: "BUS IN DANGER", win: "The bus and all the children are safe." },
   ];
@@ -1344,7 +1345,7 @@ update();
     freeze(who, h, k, T) { const m = trip(k), p = toward(h, { x: T.x - 150, y: T.y + 46 }, m), lean = 0.16 + m * (1 - m) * 3, on = during(k, 0.28, 0.82), e = head(p, lean); hero(who, p.x, p.y, { turn: lean, hips: 1 }); if (on > 0.05) { pen.globalAlpha = on; spray(e.x + 5, e.y + 3, T.x, T.y, 0, "#e6f8ff", 5, 34); pen.globalAlpha = on * 0.7; shape("#d9f4ff", () => pen.ellipse(T.x, T.y, T.rx || 46, T.ry || 17, 0, 0, 7)); pen.globalAlpha = 1; for (let j = 0; j < 7; j++) shape("#f4fcff", () => { const x = T.x - 36 + j * 12; pen.moveTo(x - 4, T.y + 8); pen.lineTo(x + 4, T.y + 8); pen.lineTo(x, T.y + 8 + on * (12 + (j % 3) * 7)); }); } tag(who, "FREEZE BREATH", p.x, p.y, during(k, 0.1, 0.96)); },
     steel(who, h, k, T) { // the enemy's ray does nothing to him, then he hits back
       const m = trip(k), hit = soft(k, 0.58, 0.68) * (1 - soft(k, 0.76, 0.84)), p = toward(toward(h, { x: T.x - 128, y: T.y + 40 }, m), { x: T.x - 34, y: T.y + 30 }, hit), on = during(k, 0.26, 0.56);
-      hero(who, p.x, p.y, { fly: hit * 0.8 + m * (1 - m) * 2.4, hips: hit > 0.05 ? 0 : 1, fist: hit }); if (on > 0.05) { beam("#ff9a2e", T.eye.x, T.eye.y, p.x + 8, p.y - 34, 6, on); sparks(p.x + 9, p.y - 34, "#ffe08a", 1.3); }
+      hero(who, p.x, p.y, { fly: hit * 0.8 + m * (1 - m) * 2.4, hips: hit > 0.05 ? 0 : 1, fist: hit }); if (on > 0.05) { beam(T.ray || "#ff9a2e", T.eye.x, T.eye.y, p.x + 8, p.y - 34, 6, on); sparks(p.x + 9, p.y - 34, "#ffe08a", 1.3); }
       punch("POW!", T.x + 10, T.y - 34, (k - 0.62) / 0.2); tag(who, k < 0.57 ? "NOTHING HURTS HIM" : "SUPER STRENGTH", p.x, p.y, during(k, 0.1, 0.96));
     },
     strong(who, h, k, T) { const hit = soft(k, 0.1, 0.4) * (1 - soft(k, 0.6, 0.95)), p = toward(h, { x: T.x - 38, y: T.y + 26 }, hit); hero(who, p.x, p.y, { fly: k < 0.5 ? 0.9 * Math.min(1, k * 8) : 0.5 * hit, fist: k < 0.6 ? 1 : 0.3 }); punch("POW!", T.x + 6, T.y - 30, (k - 0.36) / 0.28); tag(who, "FLIGHT + SUPER STRENGTH", p.x, p.y, during(k, 0.06, 0.94)); },
@@ -1354,7 +1355,7 @@ update();
       if (k > 0.35) { const wide = 86; rect("rgba(6,34,34,.86)", T.x + r + 8, T.y - 42, wide, 19, 4); pen.font = "800 12px 'Segoe UI', sans-serif"; pen.textAlign = "center"; pen.fillStyle = "#7dffcf"; pen.fillText("WEAK SPOT", T.x + r + 8 + wide / 2, T.y - 28); } pen.globalAlpha = 1; tag(who, "DETECTIVE + SCANNER", h.x, h.y, on);
     },
     gadgets(who, h, k, T) { // swings on his line and throws
-      const u = soft(k, 0.08, 0.92), top = { x: T.x - 34, y: T.top ?? T.y - 60 }, out = Math.sin(u * Math.PI), p = { x: mix(h.x, top.x - 84, out), y: mix(h.y, T.y + 40, out) }, on = during(k, 0.06, 0.94), lean = (u - 0.5) * 0.5; if (on > 0.05) line("#dfe8f5", 1.8, [p.x + 14, p.y - 44], [mix(p.x + 14, top.x, on), mix(p.y - 44, top.y, on)]);
+      const u = soft(k, 0.08, 0.92), top = { x: T.x - 34, y: T.top ?? T.y - 60 }, out = Math.sin(u * Math.PI), p = { x: mix(h.x, top.x - 84, out), y: mix(h.y, T.y + 40, out) }, on = during(k, 0.06, 0.94), lean = (u - 0.5) * 0.5; if (T.drone) drone(top.x, top.y - 5, on); if (on > 0.05) line("#dfe8f5", 1.8, [p.x + 14, p.y - 44], [mix(p.x + 14, top.x, on), mix(p.y - 44, top.y, on)]);
       hero(who, p.x, p.y, { turn: lean, fist: 0.9, glide: out }); for (let j = 0; j < 3; j++) { const q = (k - 0.34 - j * 0.1) / 0.2; if (q > 0 && q < 1) at(mix(p.x + 12, T.x, q), mix(p.y - 36, T.y + (j - 1) * 18, q) - Math.sin(q * Math.PI) * 20, time * 26, 1, () => { shape("#e9eef6", () => { pen.moveTo(-10, 0); pen.lineTo(0, -4); pen.lineTo(10, 0); pen.lineTo(0, 4); }); dot("#ff5040", 0, 0, 2.2); }); boom(T.x + (j - 1) * 14, T.y + (j - 1) * 18, (q - 1) / 1.5); } tag(who, "GRAPPLE + GADGETS", p.x, p.y, during(k, 0.06, 0.95));
     },
     lasso(who, h, k, T) { const m = trip(k), goal = T.grip || T, p = toward(h, { x: Math.max(h.x, Math.min(goal.x - 120, T.edge ?? 999)), y: h.y }, m), on = soft(k, 0.2, 0.42) * (1 - soft(k, 0.84, 0.94)), pull = during(k, 0.42, 0.86); hero(who, p.x - pull * 7, p.y, { fist: 0.8, turn: -0.24 * pull, run: m * (1 - m) * 3 }); lasso(p.x + 19 - pull * 14, p.y - 45, goal, on); tag(who, "MAGIC LASSO", p.x, p.y, during(k, 0.08, 0.96)); },
@@ -1363,7 +1364,7 @@ update();
       if (cut > 0 && cut < 1) { pen.lineCap = "round"; for (const [colour, width] of [["rgba(255,205,80,.4)", 15], ["#fff0b0", 5]]) { pen.globalAlpha = 1 - cut; pen.strokeStyle = colour; pen.lineWidth = width; pen.beginPath(); pen.arc(T.x - 30, T.y, 46, -1.5, -1.5 + 2.7 * Math.min(1, cut * 1.8)); pen.stroke(); } pen.globalAlpha = 1; } punch("SLASH!", T.x + 26, T.y - 36, cut); tag(who, "SUPER JUMP + MAGIC SWORD", p.x, p.y, during(k, 0.06, 0.95));
     },
     bracelets(who, h, k, T) { // the ray comes back to the enemy
-      const on = during(k, 0.18, 0.86), x = h.x + 14, y = h.y - 40; hero(who, h.x, h.y, { block: 1 }); if (on > 0.05) { beam("#d678ff", T.x, T.y + 10, x, y, 4, on); if (k > 0.34) { beam("#ffd65c", x + 2, y - 3, T.x + 16, T.y + 4, 4, on); sparks(T.x + 16, T.y + 4, "#ffe08a", 1.4); } sparks(x, y, "#ffe9a8", 1.3); } tag(who, "MAGIC BRACELETS", h.x, h.y, during(k, 0.06, 0.96));
+      const on = during(k, 0.18, 0.86), x = h.x + 14, y = h.y - 40; hero(who, h.x, h.y, { block: 1 }); if (on > 0.05) { beam(T.ray || "#d678ff", T.x, T.y + 10, x, y, 4, on); if (k > 0.34) { beam("#ffd65c", x + 2, y - 3, T.x + 16, T.y + 4, 4, on); sparks(T.x + 16, T.y + 4, "#ffe08a", 1.4); } sparks(x, y, "#ffe9a8", 1.3); } tag(who, "MAGIC BRACELETS", h.x, h.y, during(k, 0.06, 0.96));
     },
     circles(who, h, k, T) { // around the enemy's legs
       const path = (u) => { const go = soft(u, 0, 0.14) * (1 - soft(u, 0.86, 1)), a = Math.PI + u * 34, at2 = { x: T.x + Math.cos(a) * 88, y: FEET + Math.sin(a) * 10 }; return { ...toward(h, at2, go), flip: go > 0.9 && Math.sin(a) > 0 }; }, on = during(k, 0.16, 0.86); if (on > 0.05) whirl(T.x, FEET, FEET - 90, on * 0.75); const p = dash(who, path, k, 0.055); tag(who, "SUPER SPEED", mix(p.x, T.x, on), FEET - 34, during(k, 0.05, 0.96));
@@ -1374,7 +1375,7 @@ update();
       dash(who, (v) => ({ x: h.x + Math.sin(v * 60) * 20 * back, y: h.y, flip: back > 0.3 && Math.cos(v * 60) < 0 }), k, 0.03 + back * 0.03); tag(who, "TIME TRAVEL", h.x, h.y, during(k, 0.1, 0.96));
     },
     reflexes(who, h, k, T) { // no shot can hit him, and he sends one back
-      const path = (v) => ({ x: h.x + Math.sin(v * 41) * 34, y: h.y, flip: Math.cos(v * 41) < 0 }); for (let j = 0; j < 6; j++) { const q = (k - 0.1 - j * 0.09) / 0.2, goal = h.x - 34 + ((j * 47) % 80); if (q > 0 && q < 1) { const x = mix(T.x, goal, q), y = mix(T.y + 10, h.y - 4, q); beam("#d678ff", x, y, x + (T.x - goal) * 0.07, y - (h.y - T.y) * 0.07, 4); } if (q >= 1 && q < 1.6) sparks(goal, h.y - 2, "#d678ff", 1); }
+      const path = (v) => ({ x: h.x + Math.sin(v * 41) * 34, y: h.y, flip: Math.cos(v * 41) < 0 }); for (let j = 0; j < 6; j++) { const q = (k - 0.1 - j * 0.09) / 0.2, goal = h.x - 34 + ((j * 47) % 80); if (q > 0 && q < 1) { const x = mix(T.x, goal, q), y = mix(T.y + 10, h.y - 4, q); beam(T.ray || "#d678ff", x, y, x + (T.x - goal) * 0.07, y - (h.y - T.y) * 0.07, 4); } if (q >= 1 && q < 1.6) sparks(goal, h.y - 2, T.ray || "#d678ff", 1); }
       const p = dash(who, path, k, 0.07), q = (k - 0.74) / 0.16; if (q > 0 && q < 1) jagged(Array.from({ length: 8 }, (_, j) => [mix(p.x + 12, T.x, (j / 7) * Math.min(1, q * 2)), mix(p.y - 38, T.y, (j / 7) * Math.min(1, q * 2))]), 3); boom(T.x, T.y, (k - 0.8) / 0.18); tag(who, "FAST REFLEXES", h.x, h.y, during(k, 0.05, 0.96));
     },
     funnel(who, h, k, T) { // runs on the water in circles: a whirlwind catches the ship
@@ -1383,7 +1384,7 @@ update();
     trident(who, h, k, T) { const go = soft(k, 0.14, 0.48), back = soft(k, 0.64, 0.96), hit = { x: T.x - 58, y: T.y + 42 }, p = back > 0 ? hop(hit, h, back, 20) : hop(h, hit, go, 48), on = during(k, 0.42, 0.7); hero(who, p.x, p.y, { fist: 1, hold: "trident", stab: go * (1 - back), turn: 0.15 * go * (1 - back), size: back > 0.02 && back < 0.98 ? -1 : 1 }); if (on > 0.05) sparks(T.x - 8, T.y, "#7ff0c4", 1.7); punch("KRAK!", T.x + 26, T.y - 36, (k - 0.44) / 0.24); tag(who, "SUPER STRENGTH + TRIDENT", p.x, p.y, during(k, 0.06, 0.95)); },
     octopus(who, h, k, T) { // jumps in and calls a friend
       const go = soft(k, 0.04, 0.2), out = soft(k, 0.86, 1), pool = { x: h.x + 34, y: FEET + 24 }, on = during(k, 0.26, 0.9); if (go < 1) { const p = hop(h, pool, go, 34); hero(who, p.x, p.y, { hold: "trident", fist: 0.6 }); } else if (out > 0) { const p = hop(pool, h, out, 40); hero(who, p.x, p.y, { hold: "trident", size: -1 }); } else { wet(who, pool.x, FEET + 16, { cheer: 0.3 }); calls(pool.x, FEET - 36, during(k, 0.2, 0.6)); } splash(pool.x, FEET + 16, (k - 0.19) / 0.2);
-      octopus(T.x + 96, FEET + 18, on, [{ x: T.x + 40, y: T.y + 34 }, { x: T.x - 10, y: T.y + 92 }, { x: T.x + 66, y: T.y - 6 }]); tag(who, "SEA FRIENDS: OCTOPUS", pool.x, FEET + 12, during(k, 0.06, 0.96));
+      octopus(T.x + 96, FEET + 18, on, T.hold || [{ x: T.x + 40, y: T.y + 34 }, { x: T.x - 10, y: T.y + 92 }, { x: T.x + 66, y: T.y - 6 }]); tag(who, "SEA FRIENDS: OCTOPUS", pool.x, FEET + 12, during(k, 0.06, 0.96));
     },
     swim(who, h, k, T) { // very fast under water, then up at the ship
       const level = FEET - 2, go = soft(k, 0.06, 0.4), up = (k - 0.4) / 0.36, back = soft(k, 0.78, 1); if (go < 1) { const x = mix(h.x, T.x - 30, go); pen.globalAlpha = 0.75; hero(who, x - 26, level + 24, { fly: 1, turn: 0.4, hold: "trident", fist: 1 }); pen.globalAlpha = 1; pen.lineCap = "round"; for (const j of [0, 1, 2]) line(`rgba(225,245,255,${0.8 - j * 0.2})`, 3 - j * 0.6, [Math.max(h.x - 12, x - 100 - j * 16), level + 1 + j * 9], [x - 10 - j * 12, level + 1 + j * 9]); splash(x, level, ((time * 2.6) % 1) * 0.9 + 0.02, 0.5); for (let j = 0; j < 5; j++) dot("rgba(214,240,255,.7)", x - 30 - j * 13 + Math.sin(time * 8 + j) * 3, level + 14 + (j % 2) * 7, 2 + (j % 3)); }
@@ -1393,6 +1394,7 @@ update();
     jet(who, h, k, T) { const hit = soft(k, 0.1, 0.4) * (1 - soft(k, 0.6, 0.95)), p = toward(h, { x: T.x - 38, y: T.y + 26 }, hit); hero(who, p.x, p.y, { fly: 0.5 * hit, fist: hit, pack: 0.4 + hit }); punch("BAM!", T.x + 6, T.y - 30, (k - 0.36) / 0.28); tag(who, "JET PACK", p.x, p.y, during(k, 0.06, 0.94)); }, // for a helper who is not a hero
   };
   const car = (x, y, turn) => at(x, y, turn, 1, () => { rect("#d94f3d", -22, -9, 44, 13, 5); rect("#d94f3d", -12, -18, 24, 12, 5); rect("#bfe4ff", -9, -16, 8, 7, 2); rect("#bfe4ff", 2, -16, 8, 7, 2); for (const w of [-12, 12]) { dot("#14161d", w, 5, 5.5); dot("#9aa3b2", w, 5, 2.4); } });
+  const drone = (x, y, k) => { pen.globalAlpha = k; pen.lineCap = "round"; shape("#2c313b", () => { pen.moveTo(x, y + 6); pen.lineTo(x - 9, y + 2); pen.lineTo(x - 26, y + 5); pen.quadraticCurveTo(x - 22, y - 7, x - 7, y - 5); pen.lineTo(x - 4, y - 10); pen.lineTo(x + 4, y - 10); pen.lineTo(x + 7, y - 5); pen.quadraticCurveTo(x + 22, y - 7, x + 26, y + 5); pen.lineTo(x + 9, y + 2); }); for (const side of [-1, 1]) line("rgba(220,232,250,.8)", 2, [x + side * 19 - Math.cos(time * 40) * 9, y - 8], [x + side * 19 + Math.cos(time * 40) * 9, y - 8]); dot("#8fdcff", x, y - 2, 2.2); pen.globalAlpha = 1; }; // BruceWayne's line hangs on it where no roof is near
   // Everybody comes in their own way
   function arrive(who, id, h, u) {
     const e = 1 - (1 - u) ** 2;
@@ -1413,12 +1415,12 @@ update();
   const TURN = 2.6;
   function turnOf(s, i, from, to) { const n = crew.length, all = n * Math.max(2, Math.ceil(4 / n)), gap = (to - from - TURN) / (all - 1); for (let t = i; t < all; t += n) { const start = from + t * gap, k = (s - start) / TURN; if (k > 0 && k < 1) return { act: Math.floor(t / n) % 2, k, start }; } return null; }
   const ground = (i, first, gap) => first + crew.slice(0, i).filter((who) => idOf(who) !== "clarkkent").length * gap;
-  function stage(s, { from, to, end, home, acts, enemy, middle }) {
+  function stage(s, { from, to, end, home, acts, enemy, middle, act }) { // act: picks the power by the time, not by the turn
     const n = crew.length, now = crew.map((who, i) => (s >= from && s < end ? turnOf(s, i, from, to) : null)), order = crew.map((_, i) => i).sort((a, b) => Boolean(now[a]) - Boolean(now[b]));
     for (const i of order) {
       const who = crew[i], id = idOf(who), h = home(i, id), u = (s - 0.3 - i * 0.3) / 1.4, land = soft(s, end + i * 0.1, end + 1.3 + i * 0.1);
       if (u < 1) { if (u > 0) arrive(who, id, h, u); } else if (land > 0) finish(who, id, h, { x: middle + (i - (n - 1) / 2) * Math.min(58, 280 / n), y: FEET }, land, soft(s, end + 1.6, end + 2.1));
-      else if (now[i]) POWER[acts[id][now[i].act]](who, h, now[i].k, enemy(now[i].start)); else wait(who, id, h, i);
+      else if (now[i]) POWER[acts[id][act ? act(now[i].start) : now[i].act]](who, h, now[i].k, enemy(now[i].start)); else wait(who, id, h, i);
     }
   }
   const SCENES = {
@@ -1529,6 +1531,13 @@ update();
       return 1 - Math.max(lift * 0.6, over);
     },
   };
+  const dc = villainMissions({ pen, W, H, GROUND, FEET, TURN, clamp, soft, mix, shape, rect, dot, line, at, noise, hero, flame, smoke, boom, city, sea, harbour, tag, beam, sparks, splash, foam, words, punch, head, during, toward, hop, dash, whirl, stage, ground, time: () => time, crew: () => crew });
+  Object.assign(POWER, dc.powers); Object.assign(SCENES, dc.scenes); CALLS.push(...dc.calls);
+  function portrait(n) { // a picture of the villain for the list, cut out of the scene before the heroes come
+    const face = make("canvas", { width: 168, height: 168 }), [x, y, wide] = CALLS[n].face, was = [crew, time], full = canvas.width / W; crew = []; time = 1;
+    pen.setTransform(full, 0, 0, canvas.height / H, 0, 0); pen.globalAlpha = 1; SCENES[CALLS[n].scene](2.999); tags.length = 0; [crew, time] = was;
+    face.getContext("2d").drawImage(canvas, x * full, y * full, wide * full, wide * full, 0, 0, 168, 168); face.setAttribute("aria-hidden", "true"); return face;
+  }
   // The whole picture. k: 0 to 1 of the mission.
   function draw(k, dt) {
     if (!call) return;
@@ -1580,16 +1589,34 @@ update();
   const plan = (when) => { next = when; try { localStorage.setItem(KEY, JSON.stringify(when)); } catch { /* session only */ } };
   let next = Number(load(KEY, 0));
   if (!(next > Date.now() + 120000 && next < Date.now() + 28 * 60000)) plan(Date.now() + (3 + Math.random() * 9) * 60000); // never right after opening the page
-  function start(byHand) {
+  let bag = []; // every mission comes once before one comes again
+  function start(byHand, pick) {
     if (call || !room) return;
-    let n; do n = Math.floor(Math.random() * CALLS.length); while (n === lastCall);
-    call = CALLS[emergency.only ?? n];
-    if (room.emergency(call, byHand)) { lastCall = n; button.disabled = true; plan(later()); return; }
+    if (!bag.length) { bag = CALLS.map((_, n) => n).sort(() => Math.random() - 0.5); if (bag[0] === lastCall) bag.push(bag.shift()); }
+    const n = pick ?? bag[0];
+    call = CALLS[n];
+    if (room.emergency(call, byHand)) { lastCall = n; bag = bag.filter((m) => m !== n); button.disabled = true; plan(later()); return; }
     call = null;
     if (byHand) { show(true, "NO HERO IS FREE", "Everybody is busy with real work.", "Try again when somebody is free.", false); hide = setTimeout(() => { box.hidden = true; }, 6000); }
     else plan(Date.now() + 3 * 60000);
   }
   button.onclick = () => start(true);
+  // The list of villains: a click on one starts this mission
+  const wanted = make("button", { id: "villains-on", type: "button", textContent: "Villains", title: "Choose the villain for the heroes to fight" }), shut = make("button", { type: "button", className: "villains-close", textContent: "\u00D7", title: "Close" }), grid = make("div", { className: "villains-grid" });
+  const hint = make("p"), list = make("dialog", { id: "villains" }, make("div", { className: "villains-head" }, make("div", {}, make("h2", { id: "villains-title", textContent: "Choose a villain" }), hint), shut), grid);
+  list.setAttribute("aria-labelledby", "villains-title"); shut.setAttribute("aria-label", "Close the villains"); wanted.setAttribute("aria-haspopup", "dialog");
+  document.body.append(list); button.after(wanted);
+  const NAMES = { robot: "Captain Rust", ships: "Queen Zorbina", darkseid: "Darkseid", steppenwolf: "Steppenwolf", deathstroke: "Deathstroke", ras: "Ra's al Ghul", brainiac: "Brainiac", joker: "The Joker", lex: "Lex Luthor", cheetah: "Cheetah", manta: "Black Manta", reverse: "Reverse-Flash" };
+  wanted.onclick = () => {
+    if (!grid.children.length) for (const n of CALLS.map((_, i) => i).filter((i) => CALLS[i].face).sort((a, b) => (a < 4) - (b < 4) || a - b)) {
+      const card = make("button", { type: "button" }, portrait(n), make("b", { textContent: NAMES[CALLS[n].scene] }), make("small", { textContent: CALLS[n].detail }));
+      card.onclick = () => { list.close(); start(true, n); }; grid.append(card);
+    }
+    hint.textContent = call ? "A mission is running. Choose again when it is over." : "The free heroes fly out at once."; for (const card of grid.children) card.disabled = Boolean(call);
+    list.showModal();
+  };
+  shut.onclick = () => list.close();
+  list.addEventListener("click", (e) => { if (e.target === list) list.close(); });
   stop.onclick = () => room?.stopEmergency();
   addEventListener("resize", () => { if (!box.hidden) place(); });
   addEventListener("office:layout", () => { if (!box.hidden) place(); });
@@ -1600,7 +1627,7 @@ update();
     if (eve || first) plan(Date.now() + 15 * 60000); // the New Year show comes first
     else start(false);
   }, 2000);
-  emergency = { onEmergency, onMission: draw, only: null };
+  emergency = { onEmergency, onMission: draw };
 }
 
 // The Power Lab: training on dummy bots. A click on a bot, on the big screen or on "Training" opens this panel.

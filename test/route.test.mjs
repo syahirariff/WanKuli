@@ -1,7 +1,7 @@
 // Nobody walks through walls. Checks the walking routes on office layouts of many sizes, with a collision check of its own.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EVERY, furniture, layout, lookouts, paths, places } from "../public/office3d.js";
+import { EVERY, batFloor, furniture, layout, lookouts, paths, places } from "../public/office3d.js";
 
 const TEAMS = ["Claude", "Codex", "Gemini", "OpenCode", "Zer"];
 const teamOf = (name) => name.split("-")[0], order = (name) => TEAMS.indexOf(name);
@@ -101,5 +101,25 @@ for (const counts of OFFICES) test(`office of ${counts.join(" + ")}: everybody u
       for (const [id, seat] of real ? [seats[0], seats.at(-1), seats[(i * 5) % seats.length]] : [seats[(i * 5) % seats.length]]) both(seat, p, `${id} and ${name}`);
       both(p, tables[i % tables.length], `${name} and a meeting`); visit(p, trays[i % 3], `${name} to the boss`); both(you, p, `boss and ${name}`);
     });
+  }
+});
+
+const HEROES = ["DianaPrince : GPT", "ArthurCurry : DeepSeek", "BruceWayne : Opus", "BarryAllen : Haiku", "ClarkKent : Sonnet"], crew = (names) => names.map((name) => ({ id: name, name }));
+test("the Batcave computer: nobody but BruceWayne has it", () => {
+  assert.ok([...layout(crew(HEROES.filter((n) => !n.startsWith("Bruce"))), HEROES[0], () => "A", () => 0).seats.values()].every((s) => !s.bat));
+});
+for (const names of [["BruceWayne"], HEROES, [...HEROES, ...Array.from({ length: 16 }, (_, i) => `Codex-${i}`)]]) test(`the Batcave computer in an office of ${names.length}: everybody gets there and back`, () => {
+  for (const lead of new Set([names.find((n) => n.startsWith("Bruce")), names[0], null])) {
+    const plan = layout(crew(names), lead, () => "A", () => 0), blocks = furniture(plan), route = paths(plan.width, plan.depth, blocks), bats = [...plan.seats].filter(([, s]) => s.bat);
+    assert.equal(plan.seats.size, names.length); assert.deepEqual(bats.map(([id]) => id.slice(0, 10)), ["BruceWayne"]);
+    const [[, seat]] = bats, there = (a, b, what) => { walk(route, blocks, a, b, what); walk(route, blocks, b, a, `${what}, back`); };
+    assert.ok(Math.abs(batFloor(seat, seat) - 0.24) < 1e-9, "he sits on the deck"); assert.equal(batFloor(seat, { x: 0, z: 0 }), 0); assert.equal(batFloor(null, seat), 0);
+    // Visitors: side by side on the round plate behind the chair (see beside() in office3d.js)
+    for (const dx of [-0.95, 0, 0.95]) {
+      const spot = beside(seat, dx, -1.95), free = route.place(spot);
+      assert.ok(Math.hypot(free.x - spot.x, free.z - spot.z) < 0.35, "no place for a visitor"); there(plan.you, free, "visit"); there(seat, free, "from his chair");
+    }
+    for (const [id, other] of plan.seats) if (!other.bat) there(other, seat, `${id} and his chair`);
+    for (const p of Object.values(places(plan)).flat()) there(seat, route.place(p), "free time");
   }
 });

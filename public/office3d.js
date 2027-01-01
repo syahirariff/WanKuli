@@ -904,6 +904,205 @@ function chair(parent, color) {
   return g;
 }
 
+// ---- BruceWayne's place: the Batcave computer. Only he has it. He sits with his back to the room, in front of a wall of screens.
+// Local directions: +z goes from the chair to the screens, +x is the left side for whoever looks at the screens.
+// BAT.deck: how high the chair stands. The floor goes up to it over a round grated plate and two steps.
+const BAT = { far: 6.05, deck: 0.24, step: 0.13, disc: 0.07, wood: 0.035, plate: -2.15 };
+const isBat = (agent) => Boolean(agent) && heroOf(agent.name)?.id === "brucewayne";
+// How high the floor is under someone who walks or sits there
+export function batFloor(seat, { x, z }) {
+  if (!seat?.bat) return 0;
+  const c = Math.cos(seat.face), s = Math.sin(seat.face), dx = (x - seat.x) * c - (z - seat.z) * s, dz = (x - seat.x) * s + (z - seat.z) * c;
+  if (Math.abs(dx) > 1.5 || dz < -3.5 || dz > 2) return 0;
+  const up = (from, to) => Math.max(0, Math.min(1, (dz - from) / (to - from))), side = Math.max(0, Math.min(1, (1.15 - Math.abs(dx)) / 0.15));
+  const disc = Math.max(0, Math.min(1, (1.3 - Math.hypot(dx, dz - BAT.plate)) / 0.14)) * BAT.disc;
+  return Math.max(disc, side * (up(-1.5, -1.36) * BAT.step + up(-1.02, -0.88) * (BAT.deck - BAT.step)));
+}
+// The white technical drawings on the screens. All drawn here: a long car, a turbine, parts, a glider, a belt and a map.
+const BAT_DRAWINGS = [
+  (pen) => { // the car, from the side and a little from above
+    pen.beginPath(); pen.moveTo(40, 196); pen.bezierCurveTo(70, 150, 150, 140, 214, 134); pen.bezierCurveTo(250, 96, 318, 92, 350, 128); pen.lineTo(470, 84); pen.lineTo(440, 150); pen.lineTo(482, 168); pen.lineTo(470, 208); pen.lineTo(56, 216); pen.closePath(); pen.globalAlpha = 0.6; pen.fill(); pen.globalAlpha = 1; pen.stroke();
+    pen.beginPath(); pen.moveTo(222, 134); pen.bezierCurveTo(256, 104, 312, 102, 340, 130); pen.closePath(); pen.globalAlpha = 0.75; pen.fill(); pen.globalAlpha = 1;
+    for (const x of [130, 394]) for (const r of [42, 27, 9]) { pen.beginPath(); pen.arc(x, 212, r, 0, 7); pen.stroke(); }
+    for (let i = 0; i < 6; i++) { pen.beginPath(); pen.moveTo(160 + i * 9, 150); pen.lineTo(148 + i * 9, 190); pen.stroke(); }
+  },
+  (pen) => { // a turbine, cut open
+    pen.globalAlpha = 0.55; pen.fillRect(96, 110, 300, 108); pen.globalAlpha = 1; pen.strokeRect(96, 110, 300, 108);
+    pen.beginPath(); pen.moveTo(96, 96); pen.lineTo(54, 74); pen.lineTo(54, 254); pen.lineTo(96, 232); pen.moveTo(396, 118); pen.lineTo(462, 142); pen.lineTo(462, 188); pen.lineTo(396, 212); pen.moveTo(30, 164); pen.lineTo(486, 164); pen.stroke();
+    for (let i = 0; i < 9; i++) { const x = 116 + i * 32, h = 48 - Math.abs(i - 3) * 4; pen.beginPath(); pen.ellipse(x, 164, 8, h, 0, 0, 7); pen.stroke(); }
+    for (const x of [150, 260, 340]) { pen.strokeRect(x, 76, 40, 34); pen.beginPath(); pen.moveTo(x + 20, 76); pen.lineTo(x + 20, 48); pen.lineTo(x + 70, 48); pen.stroke(); }
+  },
+  (pen) => { // parts on a list
+    const wheel = (x, y, r, n) => { pen.beginPath(); for (let i = 0; i < n * 2; i++) { const a = (i / n) * Math.PI, far = i % 2 ? r : r * 0.8; pen.lineTo(x + Math.cos(a - 0.1) * far, y + Math.sin(a - 0.1) * far); pen.lineTo(x + Math.cos(a + 0.1) * far, y + Math.sin(a + 0.1) * far); } pen.closePath(); pen.globalAlpha = 0.6; pen.fill(); pen.globalAlpha = 1; pen.stroke(); pen.beginPath(); pen.arc(x, y, r * 0.35, 0, 7); pen.stroke(); };
+    wheel(96, 108, 56, 12); wheel(200, 84, 34, 9); wheel(186, 158, 30, 8);
+    for (let i = 0; i < 4; i++) { const y = 56 + i * 34; pen.strokeRect(272, y, 44, 22); pen.globalAlpha = 0.6; pen.fillRect(330, y + 2, 90 + (i % 3) * 30, 5); pen.fillRect(330, y + 13, 130 - (i % 2) * 50, 5); pen.globalAlpha = 1; }
+    for (let i = 0; i < 5; i++) { const x = 40 + i * 92; pen.beginPath(); pen.roundRect(x, 216, 66, 50, 8); pen.globalAlpha = i % 2 ? 0.55 : 0.2; pen.fill(); pen.globalAlpha = 1; pen.stroke(); pen.beginPath(); pen.arc(x + 33, 241, 13, 0, 7); pen.stroke(); }
+  },
+  (pen) => { // the glider, from above
+    const half = [[256, 62], [268, 92], [330, 84], [466, 132], [488, 206], [430, 176], [398, 226], [350, 190], [306, 246], [280, 208], [256, 262]];
+    pen.beginPath(); half.forEach(([x, y]) => pen.lineTo(x, y)); [...half].reverse().forEach(([x, y]) => pen.lineTo(512 - x, y)); pen.closePath(); pen.globalAlpha = 0.65; pen.fill(); pen.globalAlpha = 1; pen.stroke();
+    pen.beginPath(); pen.ellipse(256, 128, 13, 40, 0, 0, 7); pen.fill();
+    for (const side of [-1, 1]) for (const [x, y] of [[466, 132], [398, 226], [306, 246]]) { pen.beginPath(); pen.moveTo(256 + side * 16, 120); pen.lineTo(256 + side * (x - 256), y); pen.stroke(); }
+    pen.globalAlpha = 0.6; for (const r of [70, 118]) { pen.beginPath(); pen.arc(256, 160, r, 0, 7); pen.stroke(); } pen.globalAlpha = 1;
+  },
+  (pen) => { // a grapple gun
+    pen.beginPath(); pen.moveTo(70, 118); pen.lineTo(330, 118); pen.lineTo(352, 138); pen.lineTo(352, 164); pen.lineTo(214, 170); pen.lineTo(190, 256); pen.lineTo(132, 256); pen.lineTo(146, 172); pen.lineTo(70, 168); pen.closePath(); pen.globalAlpha = 0.4; pen.fill(); pen.globalAlpha = 1; pen.stroke();
+    pen.beginPath(); pen.moveTo(352, 150); pen.lineTo(440, 150); pen.moveTo(470, 110); pen.lineTo(440, 150); pen.lineTo(470, 190); pen.stroke(); pen.beginPath(); pen.arc(262, 142, 17, 0, 7); pen.stroke();
+    for (let i = 0; i < 5; i++) pen.fillRect(70, 48 + i * 11, 200 - ((i * 53) % 110), 4);
+  },
+  (pen) => { // the city, with one place marked
+    for (let i = 0; i < 9; i++) for (let k = 0; k < 5; k++) { const w = 26 + ((i * 7 + k * 11) % 17), h = 22 + ((i * 13 + k * 5) % 15); pen.globalAlpha = 0.15 + ((i * 3 + k * 5) % 7) * 0.09; pen.fillRect(34 + i * 50, 44 + k * 46, w, h); } pen.globalAlpha = 1;
+    pen.beginPath(); pen.moveTo(20, 236); pen.bezierCurveTo(150, 180, 200, 250, 492, 70); pen.stroke(); for (const r of [10, 24, 40]) { pen.beginPath(); pen.arc(330, 158, r, 0, 7); pen.stroke(); }
+  },
+];
+const batScreen = (n) => picture(512, 320, (pen, W, H) => {
+  const dark = pen.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, W * 0.62); dark.addColorStop(0, "#3a514a"); dark.addColorStop(1, "#070c0c"); pen.fillStyle = dark; pen.fillRect(0, 0, W, H);
+  pen.strokeStyle = "rgba(170,220,205,0.13)"; pen.lineWidth = 1; for (let x = 16; x < W; x += 32) { pen.beginPath(); pen.moveTo(x, 0); pen.lineTo(x, H); pen.stroke(); } for (let y = 16; y < H; y += 32) { pen.beginPath(); pen.moveTo(0, y); pen.lineTo(W, y); pen.stroke(); }
+  pen.strokeStyle = pen.fillStyle = "#f2fff9"; pen.lineWidth = 4; pen.lineJoin = "round"; pen.shadowColor = "#b9ffe6"; pen.shadowBlur = 16;
+  BAT_DRAWINGS[n](pen); pen.shadowBlur = 0;
+  pen.globalAlpha = 0.75; for (let i = 0; i < 3; i++) { pen.fillRect(18, 286 + i * 9, 120 - i * 26, 4); pen.fillRect(W - 110 + i * 18, 16 + i * 9, 92 - i * 18, 4); } pen.globalAlpha = 1;
+});
+function batDesk(g, screen, logo, lamp) {
+  const UP = new THREE.Vector3(0, 1, 0);
+  const INK = "#0f1216", BLACK = "#171b20", GUN = "#272d35", EDGE = "#3d454f", STEEL = "#8c96a1", SILVER = "#c3cad1", WHITE = paint("#f4fbff", 0.95);
+  const bar = (parent, a, b, r, color, n = 8) => { const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), m = put(parent, tube(r, r, Math.round(from.distanceTo(to) * 1000) / 1000, n), color); m.position.copy(from).add(to).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UP, to.sub(from).normalize()); return m; };
+  const flat = (parent, geometry, map, x, y, z) => { const m = put(parent, geometry, new THREE.MeshLambertMaterial({ map }), x, y, z, false); m.rotation.x = -Math.PI / 2; return m; };
+  const floor = group(g, 0, -BAT.deck, 0); // things that stand on the floor, next to the deck
+
+  // The red-brown wooden floor under everything
+  const edge = [[2.5, 1.95], [2.5, -0.85], [1.62, -1.85], [1.5, -3.42], [-1.5, -3.42], [-1.62, -1.85], [-2.5, -0.85], [-2.5, 1.95]], wood = new THREE.Shape(edge.map(([x, z]) => new THREE.Vector2(x, -z)));
+  put(floor, new THREE.ExtrudeGeometry(wood, { depth: BAT.wood, bevelEnabled: false }), "#4a1f14", 0, 0.008, 0, false).rotation.x = -Math.PI / 2;
+  const planks = picture(512, 512, (pen) => {
+    for (let i = 0; i < 8; i++) { pen.fillStyle = ["#6d3120", "#7a3826", "#62291a", "#74341f"][i % 4]; pen.fillRect(i * 64, 0, 64, 512); pen.fillStyle = "rgba(20,6,2,0.55)"; pen.fillRect(i * 64, 0, 3, 512); pen.fillRect(i * 64, (i * 197) % 512, 64, 3); }
+    pen.strokeStyle = "rgba(30,10,4,0.3)"; for (let i = 0; i < 90; i++) { const x = (i * 83) % 512; pen.beginPath(); pen.moveTo(x, (i * 131) % 512); pen.bezierCurveTo(x + 5, ((i * 131) % 512) + 40, x - 4, ((i * 131) % 512) + 80, x + 2, ((i * 131) % 512) + 130); pen.stroke(); }
+  }); planks.wrapS = planks.wrapT = THREE.RepeatWrapping; planks.repeat.set(0.4, 0.4);
+  flat(floor, new THREE.ShapeGeometry(wood), planks, 0, 0.01 + BAT.wood, 0);
+
+  // The round plate: a grated disc, with rings of curved grilles around it
+  const grille = picture(1024, 1024, (pen, W) => { // seen from above; the middle of the disc is the middle of the picture
+    const m = W / 2, one = m / 1.3; pen.fillStyle = "#2b3138"; pen.fillRect(0, 0, W, W);
+    pen.save(); pen.beginPath(); pen.arc(m, m, 0.5 * one, 0, 7); pen.clip(); pen.fillStyle = "#3a424b"; pen.fillRect(0, 0, W, W); pen.strokeStyle = "#090b0d"; pen.lineWidth = 7;
+    for (let i = -20; i < 60; i++) { pen.beginPath(); pen.moveTo(i * 26, 0); pen.lineTo(i * 26 + W / 2, W); pen.moveTo(i * 26, 0); pen.lineTo(i * 26 - W / 2, W); pen.stroke(); } pen.restore();
+    pen.strokeStyle = "#59636e"; pen.lineWidth = 5; for (const r of [0.51, 0.64]) { pen.beginPath(); pen.arc(m, m, r * one, 0, 7); pen.stroke(); }
+    pen.strokeStyle = "#06080a"; for (const [from, to, n, wide] of [[0.74, 0.83, 74, 9], [0.86, 0.95, 74, 9], [1.06, 1.14, 104, 9], [1.17, 1.25, 104, 9]]) { pen.lineWidth = wide; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; pen.beginPath(); pen.moveTo(m + Math.cos(a) * from * one, m + Math.sin(a) * from * one); pen.lineTo(m + Math.cos(a) * to * one, m + Math.sin(a) * to * one); pen.stroke(); } }
+    pen.strokeStyle = "#4c5661"; pen.lineWidth = 4; for (const r of [0.7, 0.98, 1.02, 1.28]) { pen.beginPath(); pen.arc(m, m, r * one, 0, 7); pen.stroke(); }
+  }), iron = new THREE.MeshLambertMaterial({ map: grille });
+  const plate = group(floor, 0, 0, BAT.plate), fitted = (geometry) => { const { position, uv } = geometry.attributes; for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 2.6 + 0.5, position.getY(i) / 2.6 + 0.5); return geometry; };
+  put(plate, tube(0.66, 0.7, 0.1, 40), INK, 0, 0.055, 0); put(plate, fitted(new THREE.CircleGeometry(0.66, 48)), iron, 0, 0.107, 0, false).rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 8; i++) { const a = (i + 0.5) * (Math.PI / 4); put(plate, tube(0.025, 0.025, 0.02, 8), STEEL, Math.cos(a) * 0.58, 0.112, Math.sin(a) * 0.58, false); }
+  // [inner, outer, from, to]: angles in parts of a whole turn, 0.75 is the side away from the steps
+  for (const [inner, outer, from, to] of [[0.7, 0.98, 0.6, 0.9], [0.7, 0.98, 0.915, 1.09], [0.7, 0.98, 0.41, 0.585], [1.02, 1.28, 0.655, 0.845], [1.02, 1.28, 0.86, 1.03], [1.02, 1.28, 0.47, 0.64]]) {
+    const a = from * Math.PI * 2, long = (to - from) * Math.PI * 2, high = inner > 1 ? 0.06 : 0.078, slab = new THREE.Shape();
+    slab.absarc(0, 0, outer, a, a + long, false); slab.absarc(0, 0, inner, a + long, a, true); slab.closePath();
+    // In the flat drawing "up" is away from the viewer, so the picture and the slab are turned the same way
+    put(plate, new THREE.ExtrudeGeometry(slab, { depth: high - 0.02, bevelEnabled: false, curveSegments: 20 }), INK, 0, 0.03, 0).rotation.x = -Math.PI / 2;
+    put(plate, fitted(new THREE.RingGeometry(inner + 0.012, outer - 0.012, 28, 1, a + 0.015, long - 0.03)), iron, 0, high + 0.014, 0, false).rotation.x = -Math.PI / 2;
+  }
+
+  // Two wide grated steps, and the deck with the chair
+  const mesh = picture(1024, 256, (pen, W, H) => { pen.fillStyle = "#2d343b"; pen.fillRect(0, 0, W, H); pen.fillStyle = "#07090b"; for (let i = 0; i < 40; i++) for (let k = 0; k < 5; k++) pen.fillRect(26 + i * 24.5, 24 + k * 43, 15, 34); pen.strokeStyle = "#5a6570"; pen.lineWidth = 6; pen.strokeRect(5, 5, W - 10, H - 10); });
+  for (const [z, deep, high] of [[-1.23, 0.5, BAT.step], [-0.72, 0.52, BAT.deck]]) {
+    put(floor, box(2.1, high - 0.02, deep, 0.015), BLACK, 0, (high - 0.02) / 2 + 0.01, z); flat(floor, new THREE.PlaneGeometry(2.02, deep - 0.06), mesh, 0, high - 0.006, z);
+    for (const side of [-1, 1]) { put(floor, box(0.09, high + 0.03, deep + 0.02, 0.02), EDGE, side * 1.07, high / 2 + 0.015, z); put(floor, box(0.2, 0.03, 0.03, 0.008), STEEL, side * 0.62, high - 0.03, z - deep / 2 - 0.008, false); }
+  }
+  put(floor, box(2.1, BAT.deck - 0.02, 2.3, 0.02), BLACK, 0, BAT.deck / 2, 0.7); put(floor, box(2, 0.02, 1.2, 0.006), GUN, 0, BAT.deck - 0.008, 0.16, false);
+
+  // The console: a dark desk with keys, a slanted panel with small blue displays, and a wing on each side
+  const blue = picture(512, 64, (pen, W, H) => {
+    pen.fillStyle = "#06090d"; pen.fillRect(0, 0, W, H);
+    for (const [x, w] of [[14, 62], [150, 44], [206, 52], [300, 40], [430, 66]]) { const glow = pen.createLinearGradient(0, 8, 0, 56); glow.addColorStop(0, "#9fd4ff"); glow.addColorStop(0.4, "#2f76ff"); glow.addColorStop(1, "#0d2f9c"); pen.fillStyle = glow; pen.fillRect(x, 10, w, 44); pen.fillStyle = "#e8f6ff"; for (let i = 0; i < 3; i++) pen.fillRect(x + 6, 18 + i * 11, w * (0.3 + ((i * 7 + x) % 5) * 0.11), 3); }
+    for (let i = 0; i < 12; i++) { pen.fillStyle = i % 5 === 2 ? "#ffb15a" : "#6f8aa0"; pen.fillRect(84 + (i % 6) * 10, 20 + Math.floor(i / 6) * 16, 6, 8); pen.fillRect(350 + (i % 6) * 12, 20 + Math.floor(i / 6) * 16, 7, 8); }
+  });
+  const keys = new THREE.PlaneGeometry(0.84, 0.25), keyMap = picture(336, 100, (pen, W, H) => { pen.fillStyle = "#0c0f13"; pen.fillRect(0, 0, W, H); for (let i = 0; i < 20; i++) for (let k = 0; k < 5; k++) { pen.fillStyle = (i * 7 + k * 3) % 23 === 0 ? "#4f9bff" : "#39424d"; pen.fillRect(8 + i * 16.2, 8 + k * 17.5, 12, 13); } });
+  put(g, box(2.1, 0.07, 0.72, 0.02), GUN, 0, 1.025, 0.96); put(g, box(2.1, 0.03, 0.02, 0.006), EDGE, 0, 1.03, 0.6, false); put(g, box(2, 0.95, 0.5, 0.03), INK, 0, 0.5, 1.28);
+  flat(g, keys, keyMap, 0, 1.064, 0.8).rotation.z = Math.PI;
+  const slope = group(g, 0, 1.16, 1.26); slope.rotation.x = 0.55; put(slope, box(2.06, 0.28, 0.06, 0.015), BLACK); logo.map = blue; put(slope, new THREE.PlaneGeometry(1.94, 0.22), logo, 0, 0, -0.034, false).rotation.y = Math.PI;
+  const maps = BAT_DRAWINGS.map((_, n) => batScreen(n)), lit = [screen, ...maps.slice(1).map((map) => new THREE.MeshBasicMaterial({ map }))]; screen.map = maps[0];
+  for (const m of lit) m.color = screen.color; // one colour for all screens: they get brighter together
+  const monitor = (parent, n, w, h, x, y, z = 0) => {
+    put(parent, box(w, h, 0.07, 0.018), BLACK, x, y, z); put(parent, box(w - 0.1, h - 0.14, 0.08, 0.02), INK, x, y, z + 0.06);
+    for (const side of [-1, 1]) { put(parent, box(w, 0.022, 0.03, 0.006), EDGE, x, y + side * (h / 2 - 0.008), z - 0.032, false); put(parent, box(0.022, h, 0.03, 0.006), EDGE, x + side * (w / 2 - 0.008), y, z - 0.032, false); }
+    put(parent, new THREE.PlaneGeometry(w - 0.09, h - 0.09), lit[n], x, y, z - 0.04, false).rotation.y = Math.PI;
+  };
+  for (const side of [-1, 1]) {
+    const wing = group(g, side * 1.5, 0, 0.98); wing.rotation.y = side * 0.5;
+    put(wing, box(1, 0.07, 0.6, 0.02), GUN, 0, 1.02, 0); put(wing, box(0.94, 1.18, 0.34, 0.03), INK, 0, 0.36, 0.12); put(wing, box(0.9, 0.16, 0.05, 0.012), BLACK, 0, 1.13, 0.2).rotation.x = 0.5;
+    for (const x of [-0.25, 0.05, 0.3]) put(wing, box(0.14, 0.03, 0.02, 0.005), paint("#3f8bff", 0.9), x, 1.13, 0.16, false);
+    const low = group(wing, side * 0.06, 1.5, 0.2); low.rotation.x = 0.1; monitor(low, side > 0 ? 4 : 5, 0.9, 0.58, 0, 0); put(wing, tube(0.03, 0.04, 0.3, 8), EDGE, side * 0.06, 1.16, 0.28);
+  }
+  // Four big screens in a block
+  const wall = group(g, 0, 1.3, 1.5); wall.rotation.x = 0.09;
+  [[1, 1, 0], [-1, 1, 1], [1, 0, 2], [-1, 0, 3]].forEach(([side, up, n]) => monitor(wall, n, 1.02, 0.63, side * 0.52, 0.34 + up * 0.645));
+  for (const side of [-1, 1]) { put(wall, box(0.09, 2.5, 0.1, 0.02), GUN, side * 0.6, 0.1, 0.17); put(wall, box(0.05, 1.3, 0.05, 0.01), EDGE, side * 1.06, 0.66, 0.06); }
+  // The black rig above them: two long beams with cross pieces, and a lamp on an arm at each end
+  const rig = group(wall, 0, 1.52, -0.06);
+  for (const z of [-0.2, 0.24]) { put(rig, box(1.9, 0.12, 0.1, 0.02), BLACK, 0, 0, z); put(rig, box(1.5, 0.05, 0.12, 0.01), EDGE, 0, 0.075, z, false); }
+  for (const x of [-0.84, -0.42, 0, 0.42, 0.84]) put(rig, box(0.1, 0.09, 0.56, 0.02), GUN, x, 0.03, 0.02);
+  put(rig, box(1.16, 0.09, 0.34, 0.02), INK, 0, 0.15, 0.02); put(rig, box(0.9, 0.05, 0.38, 0.012), EDGE, 0, 0.215, 0.02);
+  for (const side of [-1, 1]) {
+    put(rig, box(0.16, 0.26, 0.62, 0.03), BLACK, side * 0.99, 0.02, 0.02).rotation.z = side * -0.25; put(rig, tube(0.045, 0.045, 0.68, 10), EDGE, side * 0.72, -0.08, 0.02).rotation.x = Math.PI / 2; put(rig, box(0.05, 0.05, 0.64, 0.01), STEEL, side * 1.08, 0.13, 0.02, false);
+    for (const z of [-0.26, 0.3]) put(rig, tube(0.035, 0.035, 0.04, 8), STEEL, side * 0.6, 0.02, z, false).rotation.x = Math.PI / 2;
+    bar(rig, [side * 1, 0, -0.2], [side * 1.24, -0.06, -0.42], 0.022, EDGE); bar(rig, [side * 1.24, -0.06, -0.42], [side * 1.06, -0.24, -0.62], 0.018, EDGE); put(rig, ball(0.035, 10, 8), STEEL, side * 1.24, -0.06, -0.42, false);
+    spot(rig, [side * 1.06, -0.26, -0.62], [side * 0.72, -0.62, -0.4], 1); glow(rig, 1.0, 0.24, side * 0.62, -0.55, -0.2);
+  }
+  glow(wall, 2.6, 0.15, 0, 0.66, -0.3); // the light of the screens
+  function glow(parent, size, strength, x, y, z) {
+    const map = shape("bat glow", () => picture(128, 128, (pen) => { const g = pen.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, "#ffffff"); g.addColorStop(0.16, "#cfe9f2"); g.addColorStop(0.45, "#33454d"); g.addColorStop(1, "#000000"); pen.fillStyle = g; pen.fillRect(0, 0, 128, 128); }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: new THREE.Color(strength, strength, strength), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); s.position.set(x, y, z); s.scale.setScalar(size); parent.add(s); return s;
+  }
+  // A lamp head that shines on something, with a soft glow around it
+  function spot(parent, at, to, size) {
+    const head = group(parent, ...at); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...to).sub(new THREE.Vector3(...at)).normalize());
+    put(head, tube(0.045 * size, 0.12 * size, 0.17 * size, 14), STEEL, 0, 0, 0); put(head, tube(0.05 * size, 0.045 * size, 0.06 * size, 12), BLACK, 0, 0.11 * size, 0); put(head, tube(0.105 * size, 0.105 * size, 0.012, 16), WHITE, 0, -0.086 * size, 0, false);
+    glow(head, 0.62 * size, 0.95, 0, -0.12 * size, 0);
+  }
+  // The status light of the desk, in the edge of the console
+  put(g, tube(0.055, 0.065, 0.03, 14), STEEL, 0.92, 1.07, 0.72, false); put(g, ball(0.05, 14, 10), lamp, 0.92, 1.1, 0.72, false);
+
+  // Left bench: a mechanical leg with pistons, a plate, upright papers and a tablet on an arm, and the cowl on its stand
+  const leg = (parent, x, z) => {
+    put(parent, box(0.46, 0.07, 0.5, 0.02), BLACK, x, 0.08, z); put(parent, box(0.24, 0.1, 0.3, 0.02), EDGE, x, 0.15, z);
+    put(parent, tube(0.085, 0.085, 0.42, 14), GUN, x, 0.38, z); put(parent, tube(0.05, 0.05, 0.4, 12), SILVER, x, 0.74, z); put(parent, tube(0.105, 0.105, 0.07, 14), EDGE, x, 0.58, z); put(parent, tube(0.1, 0.1, 0.06, 14), BLACK, x, 0.28, z);
+    for (const [dx, dz] of [[0.17, 0.12], [-0.17, 0.12], [0.17, -0.14], [-0.17, -0.14]]) { bar(parent, [x + dx, 0.12, z + dz], [x + dx, 0.5, z + dz], 0.034, GUN); bar(parent, [x + dx, 0.5, z + dz], [x + dx * 0.9, 0.9, z + dz * 0.9], 0.019, SILVER); put(parent, box(0.1, 0.07, 0.1, 0.015), BLACK, x + dx, 0.5, z + dz); }
+    put(parent, box(0.5, 0.08, 0.42, 0.02), GUN, x, 0.9, z); for (const side of [-1, 1]) put(parent, tube(0.04, 0.04, 0.06, 10), STEEL, x + side * 0.27, 0.9, z, false).rotation.z = Math.PI / 2;
+  };
+  const left = group(floor, 1.82, 0, -0.1); left.rotation.y = 0.16; leg(left, 0.12, 0);
+  put(left, box(1.0, 0.05, 0.66, 0.02), GUN, 0, 0.97, 0); put(left, box(0.94, 0.012, 0.6, 0.005), BLACK, 0, 0.999, 0, false); put(left, box(1.02, 0.02, 0.03, 0.006), EDGE, 0, 0.98, -0.33, false);
+  bar(left, [0.44, 0.98, 0.18], [0.46, 1.36, 0.16], 0.028, EDGE); bar(left, [0.46, 1.36, 0.16], [0.24, 1.5, 0.06], 0.022, EDGE); put(left, ball(0.045, 10, 8), STEEL, 0.46, 1.36, 0.16, false);
+  const papers = group(left, 0.26, 1.58, 0.05); papers.rotation.set(0.28, 0.12, 0);
+  [[-0.17, 0.02, 0.03], [0.02, 0.05, 0], [0.2, 0.0, -0.04]].forEach(([x, y, turn], i) => { const p = put(papers, box(0.19, 0.34, 0.01, 0.003), paint(i === 1 ? "#ffffff" : "#dfe5e8", 0.35), x, y, i * 0.012); p.rotation.z = turn; for (let k = 0; k < 5; k++) put(papers, box(0.12 - (k % 2) * 0.03, 0.008, 0.004, 0.001), "#5a646c", x, y + 0.11 - k * 0.05, i * 0.012 - 0.008, false).rotation.z = turn; });
+  put(papers, box(0.62, 0.04, 0.05, 0.01), BLACK, 0.01, -0.16, 0);
+  const tablet = group(left, 0.2, 1.24, -0.16); tablet.rotation.set(0.85, 0.12, 0); put(tablet, box(0.44, 0.26, 0.025, 0.01), BLACK); put(tablet, box(0.38, 0.1, 0.008, 0.003), paint("#9fc4d8", 0.5), 0, 0.055, -0.014, false); for (let i = 0; i < 18; i++) put(tablet, box(0.032, 0.024, 0.01, 0.003), i % 7 === 3 ? paint("#4f9bff", 0.8) : EDGE, -0.17 + (i % 9) * 0.0425, -0.04 - Math.floor(i / 9) * 0.045, -0.014, false); bar(left, [0.28, 1.0, 0.02], [0.2, 1.22, -0.13], 0.02, EDGE);
+  const cowl = group(left, -0.33, 1.0, -0.08); cowl.rotation.y = 0.25; // it looks at the room
+  put(cowl, tube(0.13, 0.15, 0.03, 18), EDGE, 0, 0.015, 0); put(cowl, tube(0.045, 0.06, 0.1, 12), STEEL, 0, 0.07, 0); put(cowl, tube(0.1, 0.17, 0.1, 18), BLACK, 0, 0.14, 0).scale.z = 0.8;
+  const skull = put(cowl, ball(0.14, 20, 16), GUN, 0, 0.31, 0); skull.scale.set(0.92, 1.12, 1.05); put(cowl, box(0.15, 0.1, 0.1, 0.04), GUN, 0, 0.21, -0.06); put(cowl, box(0.11, 0.055, 0.03, 0.012), "#a98d78", 0, 0.205, -0.115, false); // the open part for the mouth
+  const nose = put(cowl, new THREE.ConeGeometry(0.03, 0.09, 4), EDGE, 0, 0.285, -0.145); nose.rotation.x = -0.35; put(cowl, box(0.2, 0.025, 0.05, 0.01), EDGE, 0, 0.35, -0.118, false);
+  for (const side of [-1, 1]) { const ear = put(cowl, new THREE.ConeGeometry(0.042, 0.24, 8), GUN, side * 0.095, 0.51, 0.01); ear.rotation.z = side * -0.1; ear.scale.z = 0.7; put(cowl, box(0.055, 0.02, 0.02, 0.006), paint("#ffffff", 0.9), side * 0.055, 0.32, -0.137, false).rotation.z = side * 0.25; }
+
+  // Right bench: two legs, silver parts of an engine, and a lamp on a bent arm
+  const right = group(floor, -1.84, 0, -0.06); right.rotation.y = -0.16; leg(right, -0.2, 0); leg(right, 0.3, 0.05);
+  put(right, box(1.1, 0.05, 0.68, 0.02), GUN, 0, 0.97, 0); put(right, box(1.04, 0.012, 0.62, 0.005), BLACK, 0, 0.999, 0, false); put(right, box(1.12, 0.02, 0.03, 0.006), EDGE, 0, 0.98, -0.34, false);
+  const lying = (r, long, color, x, y, z, turn = 0) => { const m = put(right, tube(r, r, long, 16), color, x, y, z); m.rotation.set(0, turn, Math.PI / 2, "YXZ"); return m; };
+  lying(0.085, 0.5, SILVER, 0.14, 1.11, -0.03); for (const x of [-0.08, 0.02, 0.12, 0.22, 0.32]) lying(0.105, 0.022, STEEL, x, 1.11, -0.03); lying(0.055, 0.2, "#e6ebef", 0.46, 1.11, -0.03); lying(0.06, 0.34, SILVER, 0.1, 1.24, 0.06); lying(0.04, 0.4, STEEL, 0.06, 1.06, -0.2);
+  for (const x of [-0.02, 0.2]) { put(right, box(0.07, 0.1, 0.1, 0.015), EDGE, x, 1.2, 0.02); put(right, tube(0.035, 0.05, 0.12, 12), SILVER, x + 0.05, 1.26, -0.06); }
+  put(right, box(0.22, 0.14, 0.24, 0.02), STEEL, -0.24, 1.07, -0.08); put(right, tube(0.07, 0.07, 0.06, 16), "#e6ebef", -0.24, 1.17, -0.08); put(right, tube(0.03, 0.03, 0.12, 10), EDGE, -0.24, 1.22, -0.08); put(right, new THREE.TorusGeometry(0.075, 0.018, 8, 20), SILVER, -0.42, 1.03, -0.2).rotation.x = Math.PI / 2; for (let i = 0; i < 4; i++) put(right, tube(0.014, 0.014, 0.09, 6), i % 2 ? "#c98f4f" : SILVER, 0.34 + i * 0.045, 1.05, -0.26);
+  put(right, tube(0.07, 0.08, 0.05, 14), BLACK, -0.44, 1.02, 0.2); const bend = [[-0.44, 1.03, 0.2], [-0.5, 1.34, 0.24], [-0.42, 1.62, 0.16], [-0.24, 1.72, 0.02]]; for (let i = 0; i < 3; i++) { bar(right, bend[i], bend[i + 1], 0.02, EDGE); put(right, ball(0.032, 10, 8), STEEL, ...bend[i + 1], false); }
+  spot(right, [-0.19, 1.67, -0.03], [-0.02, 1.1, -0.1], 0.95);
+  for (const [a, b] of [[[0.52, 0.9, 0.2], [0.5, 0.2, 0.3]], [[-0.5, 0.9, -0.2], [-0.42, 0.14, -0.16]]]) bar(right, a, b, 0.018, INK, 6); // cables
+}
+// The chair of the Batcave computer: black, with a high narrow back and arms
+function batChair(parent) {
+  const g = live(group(parent)), black = "#15181c", soft = "#20252b", metal = "#4a535d";
+  put(g, box(0.7, 0.11, 0.68, 0.045), soft, 0, 0.43, -0.02); put(g, box(0.74, 0.05, 0.7, 0.02), black, 0, 0.37, -0.02);
+  put(g, box(0.62, 0.42, 0.09, 0.035), soft, 0, 0.74, -0.42); put(g, box(0.54, 0.36, 0.085, 0.035), black, 0, 1.08, -0.445); put(g, box(0.36, 0.2, 0.08, 0.035), soft, 0, 1.33, -0.465);
+  for (const side of [-1, 1]) { const rim = put(g, box(0.045, 0.98, 0.1, 0.015), metal, side * 0.26, 0.96, -0.46); rim.rotation.z = side * 0.1; put(g, box(0.09, 0.05, 0.42, 0.02), black, side * 0.43, 0.73, -0.1); put(g, box(0.05, 0.3, 0.09, 0.02), metal, side * 0.43, 0.57, -0.18); }
+  for (const y of [0.66, 0.82, 1.02, 1.16]) put(g, box(0.34, 0.025, 0.02, 0.006), metal, 0, y, -0.492, false);
+  put(g, tube(0.055, 0.055, 0.28, 12), metal, 0, 0.24, 0); put(g, tube(0.09, 0.09, 0.05, 12), black, 0, 0.13, 0);
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.3, foot = put(g, box(0.38, 0.045, 0.07, 0.02), metal, Math.cos(a) * 0.19, 0.1, Math.sin(a) * 0.19); foot.rotation.y = -a; put(g, ball(0.045, 8, 6), "#0c0e11", Math.cos(a) * 0.37, 0.05, Math.sin(a) * 0.37); }
+  bake(g);
+  return g;
+}
+
 function plant(parent, x, z, size = 1) {
   const g = group(parent, x, 0, z);
   put(g, tube(0.29, 0.22, 0.5), "#3a465c", 0, 0.25, 0); put(g, tube(0.275, 0.27, 0.05), paint("#7dffc0", 0.7), 0, 0.42, 0, false);
@@ -1048,13 +1247,13 @@ const BALLS = [["#f7f4ea", 0, -0.9, 0.15], ...[[0, 0], [1, -0.5], [1, 0.5], [2, 
 // the training room, the teleport bay and the wing with toilet and med bay. The promenade in front leads to the captain's bridge
 // (the user's room) and the pantry with all food and supplies, and behind those are the hangar and the power lab.
 export function layout(agents, leadId, teamOf, order) {
-  const lead = agents.find((a) => a.id === leadId) || null;
+  const lead = agents.find((a) => a.id === leadId) || null, bat = agents.find(isBat) || null, corner = bat || lead; // the Batcave computer needs the place under the big screen
   const teams = new Map();
-  for (const agent of agents) if (agent !== lead) teams.set(teamOf(agent.name), [...(teams.get(teamOf(agent.name)) || []), agent]);
+  for (const agent of agents) if (agent !== corner) teams.set(teamOf(agent.name), [...(teams.get(teamOf(agent.name)) || []), agent]);
   const blocks = [...teams].sort((a, b) => order(a[0]) - order(b[0]))
     .flatMap(([name, list]) => Array.from({ length: Math.ceil(list.length / 7) }, (_, i) => ({ name, list: list.slice(i * 7, i * 7 + 7) })));
   const flat = blocks.flatMap((block) => block.list.map((agent) => ({ agent, name: block.name })));
-  // Rings of consoles: angles from the middle of the hall. The place at the back corner is the lead's.
+  // Rings of consoles: angles from the middle of the hall. The place at the back corner is the lead's, or BruceWayne's.
   const slots = [], turn = Math.PI / 4, LEAD_AT = -3 * turn;
   let far = 5.1;
   for (const k of [-2, 4, -1, 3, 0, 2, 1]) slots.push([far, k * turn]);
@@ -1071,7 +1270,8 @@ export function layout(agents, leadId, teamOf, order) {
   const ends = slots.map(ring), seats = new Map(), tables = ends.map((s) => ({ x: s.x + Math.sin(s.face) * 0.95, z: s.z + Math.cos(s.face) * 0.95, w: 2.2, d: 1.1, face: s.face }));
   flat.forEach(({ agent }, i) => seats.set(agent.id, ends[i]));
   const free = ends.slice(flat.length);
-  if (lead) seats.set(lead.id, { ...ring([5.1, LEAD_AT]), table: false });
+  if (bat) { const seat = ring([BAT.far, LEAD_AT]); seats.set(bat.id, { ...seat, face: seat.face - Math.PI, table: false, bat: true }); } // turned to his screens, with his back to the room
+  else if (lead) seats.set(lead.id, { ...ring([5.1, LEAD_AT]), table: false });
   const recWest = width / 2 - 21.1, right = width / 2;
   // Open space between the decks: nobody walks there
   const voids = [[mid + A, recWest, northEdge, hall.z - 1.8], [mid + A, recWest, hall.z + 1.8, mainSouth], [18.5, right, cn, fz0]];
@@ -1157,7 +1357,11 @@ export function furniture(plan) {
   };
   // Row tables: the lead keeps a desk of its own; every seat keeps its chair, used or empty
   const chairAt = (s) => block(s.x - 0.1 * Math.sin(s.face), s.z - 0.1 * Math.cos(s.face), 0.8, 0.9, s.face, true);
-  for (const seat of seats.values()) if (seat.table) chairAt(seat); else desk(seat, 1.9, 0.98, 0.98);
+  const batcave = (seat) => { // the console with its wings and screens, and the two benches
+    const c = Math.cos(seat.face), s = Math.sin(seat.face), part = (dx, dz, wide, deep, turn = 0) => block(seat.x + dx * c + dz * s, seat.z - dx * s + dz * c, wide, deep, seat.face + turn);
+    chairAt(seat); part(0, 1.25, 2.3, 1.3); for (const side of [-1, 1]) { part(side * 1.55, 1.05, 1.1, 0.9, side * 0.5); part(side * 1.83, -0.08, 1.15, 0.75, side * 0.16); }
+  };
+  for (const seat of seats.values()) if (seat.table) chairAt(seat); else if (seat.bat) batcave(seat); else desk(seat, 1.9, 0.98, 0.98);
   for (const t of plan.tables) block(t.x, t.z, t.w, t.d, t.face);
   for (const seat of plan.free) chairAt(seat);
   // The user's room: back glass, east glass with open door, south glass separating the decorative courtyard, desk, files, sofa
@@ -1839,7 +2043,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const clearGlass = new THREE.MeshLambertMaterial({ color: "#bfe0e2", transparent: true, opacity: 0.3, depthWrite: false });
-  let taskWall = null;
+  let taskWall = null, batSeat = null;
   let room = null, key = "", desks = new Map(), you = null, flights = [], span = 20, route = null, meets = [], board = null, boardText = "";
   let spots = null, posts = null, stalls = [], football = null, ps5 = null, nextPlay = 0, matches = [];
   let snooker = null, score = null, scoreText = "", nextWander = 0, nextBoss = 0;
@@ -1878,7 +2082,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     card.hidden = true; savedView = null; glide = null;
     desks = new Map(); boardText = ""; scoreText = ""; roomCenters = {};
     room = group(scene);
-    const plan = layout(agents, leadId, teamOf, teamOrder), { width: w, depth: d, mid, hall, cn, fz0, fz1, mainSouth, recWest } = plan, north0 = -d / 2; // what stands on the floor is also in furniture()
+    const plan = layout(agents, leadId, teamOf, teamOrder), { width: w, depth: d, mid, hall, cn, fz0, fz1, mainSouth, recWest } = plan, north0 = -d / 2; batSeat = [...plan.seats.values()].find((s) => s.bat) || null; // what stands on the floor is also in furniture()
     // A space station: deck plates on a hull, with lamps, engines and solar wings around it
     const HULL = "#2a3242", RIB = "#1d2431", COPPER = "#c07a4c", AMBER = paint("#ffb45e", 0.9), ICE = paint("#8fdcff", 0.85);
     // Every deck of the station is a plate with its own hull and floor. Between the decks you look down into space.
@@ -1966,8 +2170,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       put(g, box(wide * 0.6, 0.04, 0.04, 0.01), AMBER, 0, -1.04, 0.18, false);
     };
     // The command hall: three tall walls. The big screen (the task wall) is in the back corner, above the lead's platform.
-    const TALL = 4.7, back = wallAt(mid, north0, 0, hall.side * 2, TALL), left = wallAt(mid - hall.half, hall.z, edge, hall.side * 2, TALL), high = wallAt(corners[0][0], corners[0][1], Math.PI / 4, slant, TALL);
-    const mount = on(high, 0, 2.75);
+    const TALL = 4.7, back = wallAt(mid, north0, 0, hall.side * 2, TALL), left = wallAt(mid - hall.half, hall.z, edge, hall.side * 2, TALL), up = batSeat ? 1.35 : 0, high = wallAt(corners[0][0], corners[0][1], Math.PI / 4, slant, TALL + up); // higher when the Batcave screens stand in front of it
+    const mount = on(high, 0, 2.75 + up);
     put(mount, box(5.5, 3.42, 0.12, 0.05), RIB, 0, 0, 0.05); put(mount, box(5.36, 3.28, 0.04, 0.02), ICE, 0, 0, 0.1, false);
     const map = picture(1200, 720, () => {});
     taskWall = live(put(mount, new THREE.PlaneGeometry(5.2, 3.12), new THREE.MeshBasicMaterial({ map }), 0, 0, 0.14, false));
@@ -2010,40 +2214,43 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     const holo = new THREE.MeshBasicMaterial({ color: "#8fdcff", transparent: true, opacity: 0.5, depthWrite: false });
     agents.forEach((agent, index) => {
       const seat = plan.seats.get(agent.id), color = teamColour(teamOf(agent.name)), isLead = agent === plan.lead;
-      const g = group(room, seat.x, 0, seat.z);
+      const bat = Boolean(seat.bat), g = group(room, seat.x, bat ? BAT.deck : 0, seat.z);
       g.rotation.y = seat.face;
-      if (isLead) { put(g, tube(2.1, 2.1, 0.03, 48), AMBER, 0, 0.022, 0.3, false); put(g, tube(1.98, 1.98, 0.04, 48), "#3a465e", 0, 0.022, 0.3, false); } // the commander's platform
+      if (bat) { /* his floor comes with the Batcave computer */ } else if (!seat.table) { put(g, tube(2.1, 2.1, 0.03, 48), AMBER, 0, 0.022, 0.3, false); put(g, tube(1.98, 1.98, 0.04, 48), "#3a465e", 0, 0.022, 0.3, false); } // the commander's platform
       else { halo(seat.x, seat.z, 1.12, 0.1, paint(color, 0.7), 0.026); }
-      const seatChair = chair(g, isLead ? "#22304c" : "#39445a");
+      const seatChair = bat ? batChair(g) : chair(g, isLead ? "#22304c" : "#39445a");
       const body = person(room, { shirt: color, index, hero: heroOf(agent.name) });
       powers(body, heroOf(agent.name)?.id);
       body.g.position.set(seat.x, 0, seat.z); body.g.rotation.y = seat.face;
       // Desk with metal legs, drawers, a screen in the team's colour, laptop, bottle, papers and status lamp
       // A row table draws the top and legs for its seats; only the lead keeps a desk of its own
-      if (!seat.table) put(g, box(1.9, 0.08, 0.9, 0.025), "#8f9cb2", 0, 1.03, 0.95); if (isLead) put(g, box(1.94, 0.03, 0.94, 0.01), AMBER, 0, 0.985, 0.95, false);
-      if (!seat.table) for (const x of [-0.88, 0.88]) { put(g, box(0.06, 0.98, 0.06, 0.01), "#4a5157", x, 0.5, 0.6); put(g, box(0.06, 0.98, 0.06, 0.01), "#4a5157", x, 0.5, 1.3); put(g, box(0.06, 0.05, 0.76, 0.01), "#4a5157", x, 0.05, 0.95); }
-      put(g, box(0.4, 0.66, 0.6, 0.03), "#56637a", 0.6, 0.36, 0.98);
-      for (const y of [0.2, 0.42, 0.6]) put(g, box(0.14, 0.03, 0.03, 0.01), "#6f787c", 0.6, y, 1.29, false);
-      put(g, box(1.86, 0.62, 0.05, 0.02), `#${new THREE.Color(color).lerp(new THREE.Color("#8b9498"), 0.35).getHexString()}`, 0, 0.92, 1.43);
-      put(g, box(0.74, 0.03, 0.46, 0.014), "#aeb5b8", 0, 1.085, 0.86);
-      const lid = group(g, 0, 1.09, 1.1); lid.rotation.x = 0.32;
-      put(lid, box(0.74, 0.44, 0.03, 0.014), "#aeb5b8", 0, 0.22, 0);
       const screen = new THREE.MeshBasicMaterial({ color: "#3b4446" }), logo = new THREE.MeshBasicMaterial({ color: "#8f989b" });
-      put(lid, box(0.66, 0.37, 0.01, 0.004), screen, 0, 0.22, -0.02, false);
-      put(lid, tube(0.06, 0.06, 0.012, 16), logo, 0, 0.23, 0.018, false).rotation.x = Math.PI / 2;
-      const cup = live(bottle(g, ...REST, index % 2 ? "chocolate" : "latte"));
-      put(g, box(0.3, 0.2, 0.012, 0.004), holo, -0.62, 1.42, 1.36, false).rotation.y = 0.35; put(g, box(0.02, 0.2, 0.02, 0.004), "#2f3a50", -0.62, 1.2, 1.36, false);
       const lamp = new THREE.MeshBasicMaterial({ color: LAMP.free });
-      put(g, tube(0.08, 0.1, 0.05), "#4a5157", 0.8, 1.095, 1.22); put(g, tube(0.018, 0.018, 0.22, 6), "#4a5157", 0.8, 1.2, 1.22, false);
-      put(g, ball(0.09, 14, 10), lamp, 0.8, 1.36, 1.22, false);
+      if (bat) batDesk(g, screen, logo, lamp);
+      else {
+        if (!seat.table) put(g, box(1.9, 0.08, 0.9, 0.025), "#8f9cb2", 0, 1.03, 0.95); if (!seat.table) put(g, box(1.94, 0.03, 0.94, 0.01), AMBER, 0, 0.985, 0.95, false);
+        if (!seat.table) for (const x of [-0.88, 0.88]) { put(g, box(0.06, 0.98, 0.06, 0.01), "#4a5157", x, 0.5, 0.6); put(g, box(0.06, 0.98, 0.06, 0.01), "#4a5157", x, 0.5, 1.3); put(g, box(0.06, 0.05, 0.76, 0.01), "#4a5157", x, 0.05, 0.95); }
+        put(g, box(0.4, 0.66, 0.6, 0.03), "#56637a", 0.6, 0.36, 0.98);
+        for (const y of [0.2, 0.42, 0.6]) put(g, box(0.14, 0.03, 0.03, 0.01), "#6f787c", 0.6, y, 1.29, false);
+        put(g, box(1.86, 0.62, 0.05, 0.02), `#${new THREE.Color(color).lerp(new THREE.Color("#8b9498"), 0.35).getHexString()}`, 0, 0.92, 1.43);
+        put(g, box(0.74, 0.03, 0.46, 0.014), "#aeb5b8", 0, 1.085, 0.86);
+        const lid = group(g, 0, 1.09, 1.1); lid.rotation.x = 0.32;
+        put(lid, box(0.74, 0.44, 0.03, 0.014), "#aeb5b8", 0, 0.22, 0);
+        put(lid, box(0.66, 0.37, 0.01, 0.004), screen, 0, 0.22, -0.02, false);
+        put(lid, tube(0.06, 0.06, 0.012, 16), logo, 0, 0.23, 0.018, false).rotation.x = Math.PI / 2;
+        put(g, box(0.3, 0.2, 0.012, 0.004), holo, -0.62, 1.42, 1.36, false).rotation.y = 0.35; put(g, box(0.02, 0.2, 0.02, 0.004), "#2f3a50", -0.62, 1.2, 1.36, false);
+        put(g, tube(0.08, 0.1, 0.05), "#4a5157", 0.8, 1.095, 1.22); put(g, tube(0.018, 0.018, 0.22, 6), "#4a5157", 0.8, 1.2, 1.22, false);
+        put(g, ball(0.09, 14, 10), lamp, 0.8, 1.36, 1.22, false);
+        if (index % 3 === 0) { put(g, tube(0.07, 0.055, 0.1, 12), "#f4f1ea", -0.76, 1.12, 1.18); put(g, ball(0.1, 8, 6), "#5f9e6e", -0.76, 1.24, 1.18); }
+        if (index % 3 === 1) { put(g, box(0.2, 0.24, 0.03, 0.01), "#2f3a50", -0.72, 1.19, 1.24).rotation.x = -0.15; put(g, box(0.15, 0.19, 0.03, 0.005), "#f2c9a0", -0.72, 1.19, 1.225, false).rotation.x = -0.15; }
+        if (index % 3 === 2) for (let i = 0; i < 3; i++) put(g, box(0.05 + (i % 2) * 0.02, 0.26, 0.2, 0.01), ["#6f8fb8", "#d9806a", "#e7c15f"][i], -0.82 + i * 0.075, 1.2, 1.2);
+        put(g, tube(0.15, 0.12, 0.32, 12), "#5c666b", -1.12, 0.16, 1.05); // bin
+      }
+      const cup = live(bottle(g, ...REST, bat || index % 2 ? "chocolate" : "latte"));
       const pile = live(group(g, 0.6, 1.07, 0.78));
       for (let i = 0; i < 4; i++) put(pile, box(0.3, 0.02, 0.38, 0.005), i % 2 ? "#ffffff" : "#e9edf0", (i % 2) * 0.02, 0.012 + i * 0.024, 0, i === 3).rotation.y = (i - 1.5) * 0.07;
-      bake(pile);
-      if (index % 3 === 0) { put(g, tube(0.07, 0.055, 0.1, 12), "#f4f1ea", -0.76, 1.12, 1.18); put(g, ball(0.1, 8, 6), "#5f9e6e", -0.76, 1.24, 1.18); }
-      if (index % 3 === 1) { put(g, box(0.2, 0.24, 0.03, 0.01), "#2f3a50", -0.72, 1.19, 1.24).rotation.x = -0.15; put(g, box(0.15, 0.19, 0.03, 0.005), "#f2c9a0", -0.72, 1.19, 1.225, false).rotation.x = -0.15; }
-      if (index % 3 === 2) for (let i = 0; i < 3; i++) put(g, box(0.05 + (i % 2) * 0.02, 0.26, 0.2, 0.01), ["#6f8fb8", "#d9806a", "#e7c15f"][i], -0.82 + i * 0.075, 1.2, 1.2);
-      put(g, tube(0.15, 0.12, 0.32, 12), "#5c666b", -1.12, 0.16, 1.05); // bin
-      const target = live(put(g, shape("hit", () => new THREE.BoxGeometry(2.2, 2.6, 2)), new THREE.MeshBasicMaterial({ visible: false }), 0, 1.2, 0.4, false));
+      bake(pile); pile.visible = !bat; // his console stays clear
+      const target = live(put(g, bat ? new THREE.BoxGeometry(4.6, 2.9, 2.4) : shape("hit", () => new THREE.BoxGeometry(2.2, 2.6, 2)), new THREE.MeshBasicMaterial({ visible: false }), 0, 1.2, bat ? 0.6 : 0.4, false));
       target.receiveShadow = false;
       target.userData.id = agent.id;
       const personTarget = live(put(body.g, shape("personHit", () => new THREE.BoxGeometry(1.1, 2.2, 1.1)), new THREE.MeshBasicMaterial({ visible: false }), 0, 1.15, 0, false));
@@ -2086,7 +2293,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       const cue = stick(room);
       desks.set(agent.id, {
         name: agent.name, color, cue, pace: 0.8 + (hash % 9) * 0.05, habit: ["phone", "game", "doze", "stretch", "spin", "yawn"][hash % 6], hobby: ["plant", "window", "water", "chat"][(hash >>> 3) % 4],
-        id: agent.id, g, body, cup, screen, logo, lamp, target, personTarget, label, status, bubble, doc, phone, notes, talk, pile, chair: seatChair, state: "free", phase: index * 1.7, bubbleUntil: 0,
+        id: agent.id, g, body, cup, screen, logo, lamp, target, personTarget, label, status, bubble, doc, phone, notes, talk, pile, chair: seatChair, dim: bat ? "#d3e0db" : "#3b4446", state: "free", phase: index * 1.7, bubbleUntil: 0,
         seat, at: { x: seat.x, z: seat.z }, face: seat.face, stand: 0, stride: 0, speed: 0, trips: [], meet: null, goal: seat, path: null, act: 0, gadget, fan, mug, pad, mood, life: null, idle: null, idleUntil: performance.now() + 2000 + Math.random() * 9000, top: new THREE.Vector3(seat.x, 2.45, seat.z), baseStatus: "Free",
       });
     });
@@ -2181,7 +2388,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     put(room, tube(0.98, 0.98, 0.02, 48), "#1b2435", mx, 1.13, mz, false); halo(mx, mz, 0.98, 0.05, AMBER, 1.145);
     for (let i = 0; i < 8; i++) { const a = i * (Math.PI / 4), g = group(room, mx, 1.135, mz); g.rotation.y = -a; put(g, box(0.26, 0.02, 0.5, 0.006), paint("#12305c", 0.5), 1.18, 0, 0, false); put(g, box(0.16, 0.012, 0.05, 0.004), i % 2 ? ICE : AMBER, 1.18, 0.012, 0.12, false); }
     put(room, tube(0.85, 0.3, 0.9, 32), beam, mx, 1.6, mz, false);
-    const planet = live(group(room, mx, 2.02, mz)); planet.rotation.z = 0.35; planet.scale.setScalar(0.78); globe = planet;
+    const planet = live(group(room, mx, batSeat ? 1.72 : 2.02, mz)); planet.rotation.z = 0.35; planet.scale.setScalar(batSeat ? 0.48 : 0.78); globe = planet;
     const trouble = live(put(planet, ball(0.13, 14, 10), new THREE.MeshBasicMaterial({ color: "#ff3b30" }), 0.42, 0.42, 0.42, false)); trouble.visible = false;
     alarmSign = { trouble, wire, call: live(new THREE.Sprite(new THREE.SpriteMaterial({ map: picture(640, 256, () => {}), transparent: true, depthWrite: false }))) };
     alarmSign.call.position.set(mx, 4.1, mz); alarmSign.call.scale.set(4.5, 1.8, 1); alarmSign.call.visible = false; room.add(alarmSign.call);
@@ -2565,7 +2772,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
 
   const mix = THREE.MathUtils.lerp, ramp = THREE.MathUtils.smoothstep;
   // Walking. An agent goes to the first of: a hand-over, the meeting, a free-time place, the own desk.
-  const beside = ({ x, z, face }, dx, dz) => {
+  const beside = ({ x, z, face, bat }, dx, dz) => {
+    if (bat) { dx = dx > 0 ? dx : -0.95 + ((0.35 - dz) / 0.75) * 0.95; dz = -1.95; } // his visitors wait side by side on the round plate behind the chair
     const at = { x: x + dx * Math.cos(face) + dz * Math.sin(face), z: z - dx * Math.sin(face) + dz * Math.cos(face) };
     return stop(at, { x, z });
   };
@@ -3201,14 +3409,14 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     const { left, right, head } = body, trip = desk.trips[0], away = desk.stand > 0 || goal !== desk.seat;
     let reach = 0, lift = 0;
     const swing = desk.speed ? s(desk.stride) * STRIDE : 0;
-    body.g.position.set(desk.at.x, 0, desk.at.z); body.g.rotation.x = 0; body.g.rotation.y = desk.face; if (body.bolts) body.bolts.visible = false;
+    body.g.position.set(desk.at.x, batFloor(batSeat, desk.at), desk.at.z); body.g.rotation.x = 0; body.g.rotation.y = desk.face; if (body.bolts) body.bolts.visible = false;
     body.body.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
     legsTo(body, desk.stand, swing);
     const atSeat = Math.hypot(desk.at.x - desk.seat.x, desk.at.z - desk.seat.z) < 0.02, funny = !away && state === "free" && t ? desk.idle : null;
     desk.chair.position.z = -0.45 * (atSeat ? Math.min(1, desk.stand * 1.5) : 1); // pushed back when its owner gets up
     desk.doc.visible = Boolean(trip && !trip.given); desk.doc.position.z = 0.44;
     desk.phone.visible = desk.talk.visible = desk.gadget.visible = desk.fan.visible = desk.mug.visible = desk.pad.visible = false;
-    desk.chair.rotation.y = 0; desk.mug.rotation.set(0, 0, 0);
+    desk.chair.rotation.y = desk.seat.bat ? -0.6 * (atSeat ? 0 : Math.min(1, desk.stand)) : 0; desk.mug.rotation.set(0, 0, 0);
     const busy = state === "working" && !away;
     if (away) {
       if (trip && desk.act) { // hands the paper over
@@ -3293,7 +3501,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     }
     if (!busy) desk.pile.scale.y = 1;
     if (funny === "game") { desk.screen.color.setHSL((p * 0.23) % 1, 0.75, 0.62); desk.logo.color.copy(desk.screen.color); desk.gaming = true; }
-    else if (desk.gaming) { desk.gaming = false; desk.screen.color.set(state === "working" ? "#bff3e4" : "#3b4446"); desk.logo.color.set(state === "working" ? "#ffffff" : "#8f989b"); }
+    else if (desk.gaming) { desk.gaming = false; desk.screen.color.set(state === "working" ? "#bff3e4" : desk.dim); desk.logo.color.set(state === "working" ? "#ffffff" : "#8f989b"); }
     // A small picture above the head, now and then, tells what it is
     const kind = funny || (state === "free" && settled(desk) && desk.life.kind);
     desk.mood.visible = Boolean(kind) && t > 0 && p % 9 < 4 && !desk.talk.visible && desk.bubble.hidden && desk.id !== selectedId;
@@ -3304,7 +3512,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     }
     desk.notes.forEach((note, i) => { // small signs rise from the laptop while the agent works
       const u = (p * 0.36 + i / 3) % 1;
-      note.visible = busy && (t > 0 || i === 0);
+      note.visible = busy && !desk.seat.bat && (t > 0 || i === 0); // his own screens show enough
       note.position.set(-0.3 + s(p + i * 2) * 0.08, 1.45 + u * 1.2, 1.1); note.material.opacity = t ? Math.min(1, s(u * Math.PI) * 1.6) : 1;
     });
     carry(desk.cup, REST, 0.17, lift);
@@ -3321,7 +3529,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     const exhale = v > 0.44 ? (v - 0.44) / 0.56 : 0;
     const [reach, lift] = !away && t && cycle >= 7.2 ? drinking((cycle - 7.2) / 4) : [0, 0];
     const swing = you.speed ? s(you.stride) * STRIDE : 0;
-    b.g.position.set(you.at.x, 0, you.at.z); b.g.rotation.y = you.face;
+    b.g.position.set(you.at.x, batFloor(batSeat, you.at), you.at.z); b.g.rotation.y = you.face;
     b.body.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
     legsTo(b, you.stand, swing);
     const atSeat = Math.hypot(you.at.x - seat.x, you.at.z - seat.z) < 0.02;
@@ -3536,7 +3744,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     for (const desk of you ? [...desks.values(), you] : []) { // names stay with their people
       const { x, y, z } = desk.top;
       const { dash } = desk; // the way to the bot and back
-      desk.top.set(desk.at.x + (dash?.x || 0), 2.45 + RISE * desk.stand + (dash ? dash.y : desk.body.flies ? desk.body.g.position.y * 0.65 : 0), desk.at.z + (dash?.z || 0));
+      const over = desk.seat?.bat && desk.goal === desk.seat ? Math.max(0, 1 - Math.hypot(desk.at.x - batSeat.x, desk.at.z - batSeat.z)) * (1 - desk.stand) * 1.4 : 0; // above his screens while he sits in front of them
+      desk.top.set(desk.at.x + (dash?.x || 0) + over * Math.sin(desk.seat.face), 2.45 + RISE * desk.stand + over * 0.75 + (dash ? dash.y : desk.body.flies ? desk.body.g.position.y * 0.65 : 0), desk.at.z + (dash?.z || 0) + over * Math.cos(desk.seat.face));
       const moved = x !== desk.top.x || y !== desk.top.y || z !== desk.top.z;
       const isSelected = desk.id && desk.id === selectedId && !card.hidden;
       if (dirty || moved || (isSelected && cardDirty)) {
@@ -3629,7 +3838,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
         desk.label.setAttribute("aria-pressed", agent.id === selectedId);
         desk.label.classList.toggle("picked", agent.id === selectedId);
         desk.lamp.color.set(LAMP[agent.state] || LAMP.free);
-        desk.screen.color.set(agent.state === "working" ? "#bff3e4" : "#3b4446");
+        desk.screen.color.set(agent.state === "working" ? "#bff3e4" : desk.dim);
         desk.logo.color.set(agent.state === "working" ? "#ffffff" : "#8f989b");
       }
       syncCard();
