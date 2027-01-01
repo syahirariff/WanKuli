@@ -1,4 +1,5 @@
 import { bare, copyButton, fileChip, markdown, ownFiles, personText, splitFiles } from "./chat.js";
+import { emblem, hasEmblem } from "./emblems.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -1219,7 +1220,8 @@ update();
       for (const side of [-1, 1]) { const go = run * Math.sin(time * 24) * side, foot = side * step * (1 - run) - fly * 1.5 + go * 11, up = -2 - run * Math.max(0, -go) * 5; line2(h?.legs || suit, 7, [side * 2.5, -20], [foot, up - 1]); line2(boot, 7.5, [foot, up - 7], [foot, up]); }
       if (h?.back === "shield") { dot("#d2a842", -7, -32, 9.5); dot("#951e2b", -7, -32, 7); dot("#d9b85d", -7, -32, 3); }
       line2(suit, 13, [0, -39], [0, -24]); line(h?.belt || trim, 3.4, [-6, -21], [6, -21]);
-      dot(h?.glow || "#cfe6ff", 1.5, -36, 2.6);
+      if (hasEmblem(h?.id)) at(1, -33.5, 0, size < 0 ? -1 : 1, () => emblem(pen, h.id, 0, 0, 13)); // never mirrored
+      else dot("#cfe6ff", 1.5, -36, 2.6);
       const up = -cheer * 24, reach = 7 + fist * 12; // the arms
       const hand = [6 + reach, -33 - fist * 10 + up * 0.95];
       if (hold === "trident") at(hand[0], hand[1], -0.1 + stab * 1.35, 1, () => { line("#f1cf6a", 3, [0, 30], [0, -30]); line("#f1cf6a", 2.6, [-7, -42], [-7, -31], [7, -31], [7, -42]); line("#fff0b8", 2.6, [0, -30], [0, -46]); });

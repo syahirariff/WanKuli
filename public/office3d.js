@@ -2,6 +2,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { RoundedBoxGeometry } from "./vendor/RoundedBoxGeometry.js";
+import { emblem } from "./emblems.js";
 
 const HAIR = ["#1d1a19", "#2b211d", "#3a2a22", "#1f242c", "#463226", "#231e1c"];
 const SKIN = ["#f2cba8", "#e2ae84", "#c88d61", "#b3774e", "#f6d8bc"];
@@ -429,11 +430,11 @@ const torso = () => shape("torso", () => {
 
 // Original hero costumes, chosen by the first word of an agent's name. Everybody else wears office clothes.
 const HEROES = {
-  brucewayne: { id: "brucewayne", hero: "Marshal", suit: "#202328", trim: "#17191d", plate: "#363a40", legs: "#202328", glove: "#17191d", boot: "#181a1e", belt: "#ad914f", glow: "#9ca9b5", skin: 1, hair: 0, gear: "cowl", back: "cape", mark: "chevrons" },
-  clarkkent: { id: "clarkkent", hero: "Verse", suit: "#12427c", trim: "#c42c38", plate: "#245b96", legs: "#12427c", glove: "#b92532", boot: "#b92532", belt: "#c9a64b", glow: "#80b7df", skin: 0, hair: 2, gear: "none", back: "cape", mark: "columns" },
-  barryallen: { id: "barryallen", hero: "Breeze", suit: "#761e28", trim: "#d5ad50", plate: "#9a2c35", legs: "#641922", glove: "#701a24", boot: "#751b25", belt: "#d5ad50", glow: "#f1c65d", skin: 2, hair: 4, gear: "speedcowl", back: "none", mark: "lines" },
-  dianaprince: { id: "dianaprince", hero: "Prism", suit: "#951e2b", trim: "#d2a842", plate: "#d9b85d", legs: "#172231", glove: "#c8d0d8", boot: "#921d29", belt: "#d2a842", glow: "#f3d276", skin: 4, hair: 1, gear: "tiara", back: "shield", mark: "hexagon", feminine: true },
-  arthurcurry: { id: "arthurcurry", hero: "Prospector", suit: "#a87932", trim: "#24483b", plate: "#c79b4b", legs: "#173c34", glove: "#315344", boot: "#173c34", belt: "#bc9142", glow: "#80b69b", skin: 3, hair: 3, gear: "none", back: "none", mark: "rings" },
+  brucewayne: { id: "brucewayne", hero: "Marshal", suit: "#202328", trim: "#17191d", plate: "#363a40", legs: "#202328", glove: "#17191d", boot: "#181a1e", belt: "#ad914f", glow: "#9ca9b5", skin: 1, hair: 0, gear: "cowl", back: "cape" },
+  clarkkent: { id: "clarkkent", hero: "Verse", suit: "#12427c", trim: "#c42c38", plate: "#245b96", legs: "#12427c", glove: "#b92532", boot: "#b92532", belt: "#c9a64b", glow: "#80b7df", skin: 0, hair: 2, gear: "none", back: "cape" },
+  barryallen: { id: "barryallen", hero: "Breeze", suit: "#761e28", trim: "#d5ad50", plate: "#9a2c35", legs: "#641922", glove: "#701a24", boot: "#751b25", belt: "#d5ad50", glow: "#f1c65d", skin: 2, hair: 4, gear: "speedcowl", back: "none" },
+  dianaprince: { id: "dianaprince", hero: "Prism", suit: "#951e2b", trim: "#d2a842", plate: "#d9b85d", legs: "#172231", glove: "#c8d0d8", boot: "#921d29", belt: "#d2a842", glow: "#f3d276", skin: 4, hair: 1, gear: "tiara", back: "shield", feminine: true },
+  arthurcurry: { id: "arthurcurry", hero: "Prospector", suit: "#a87932", trim: "#24483b", plate: "#c79b4b", legs: "#173c34", glove: "#315344", boot: "#173c34", belt: "#bc9142", glow: "#80b69b", skin: 3, hair: 3, gear: "none", back: "none" },
 };
 export const heroOf = (name = "") => { const key = name.trim().split(/[^a-z]/i)[0].toLowerCase(); return Object.hasOwn(HEROES, key) ? HEROES[key] : null; };
 
@@ -456,11 +457,17 @@ const cloth = (top, bottom, long, ragged = false, cape = false) => shape(`cloth$
   return made;
 });
 
-// Each suit keeps its own silhouette and simple, original chest mark. Capes stay live so they fold in chairs.
+const EMBLEM_AT = { clarkkent: [0.33, 0.515], brucewayne: [0.4, 0.52], barryallen: [0.31, 0.505], dianaprince: [0.36, 0.52], arthurcurry: [0.28, 0.5] }; // size and height on the chest
+const emblemFace = (id) => {
+  const key = `emblem ${id}`;
+  if (!materials.has(key)) { const map = picture(256, 256, (pen) => emblem(pen, id, 128, 128, 252)); materials.set(key, new THREE.MeshLambertMaterial({ map, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.28, transparent: true, alphaTest: 0.3 })); }
+  return materials.get(key);
+};
+
+// Each suit keeps its own silhouette, with the logo of the hero on the chest. Capes stay live so they fold in chairs.
 function heroSuit(body, hero) {
-  const { suit, trim, back, mark, plate, glow, id } = hero;
+  const { suit, trim, back, plate, id } = hero;
   const belt = hero.belt || trim, dark = `#${new THREE.Color(suit).multiplyScalar(0.52).getHexString()}`;
-  const z = 0.186, lit = paint(glow, 0.22), flat = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
   put(body, tube(0.105, 0.125, 0.07, 16), id === "clarkkent" ? suit : trim, 0, 0.70, 0, false); // collar
   // Narrow, bright waist bands suit the fabric heroes; the utility belt is paneled for the dark-armoured hero.
   put(body, box(0.44, id === "clarkkent" ? 0.038 : 0.062, 0.335, 0.018), id === "brucewayne" ? "#303238" : belt, 0, 0.10, 0.004, false);
@@ -523,11 +530,9 @@ function heroSuit(body, hero) {
     }
   }
 
-  if (mark === "chevrons") for (let i = 0; i < 3; i++) for (const side of [-1, 1]) put(body, box(0.115, 0.03, 0.02, 0.006), lit, side * 0.043, 0.405 + i * 0.057, 0.204, false).rotation.z = side * 0.55;
-  if (mark === "columns") { [0.10, 0.17, 0.13].forEach((h, i) => put(body, box(0.034, h, 0.02, 0.006), lit, (i - 1) * 0.055, 0.42 + h / 2, 0.19, false)); put(body, box(0.19, 0.022, 0.02, 0.006), lit, 0, 0.40, 0.19, false); }
-  if (mark === "lines") [0.11, 0.2, 0.11].forEach((w, i) => put(body, box(w, 0.025, 0.02, 0.008), lit, 0, 0.53 - i * 0.055, 0.204, false));
-  if (mark === "hexagon") { flat(put(body, tube(0.095, 0.095, 0.02, 6), lit, 0, 0.47, 0.198, false)); flat(put(body, tube(0.055, 0.055, 0.02, 6), suit, 0, 0.47, 0.207, false)); }
-  if (mark === "rings") [[0.1, lit], [0.074, suit], [0.045, lit]].forEach(([r, color], i) => flat(put(body, tube(r, r, 0.02, 24), color, 0, 0.47, 0.197 + i * 0.007, false)));
+  // The hero's own logo, on a thin sheet just in front of the chest plates
+  const [size, high] = EMBLEM_AT[id];
+  put(body, shape(`emblem${size}`, () => new THREE.PlaneGeometry(size, size)), emblemFace(id), 0, high, 0.2, false);
 
   if (back !== "cape") return null;
   const drape = live(group(body, 0, 0.665, -0.19)), cape = id === "brucewayne" ? "#15171b" : "#b92230";
