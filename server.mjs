@@ -42,9 +42,22 @@ const readJson = (name, fallback) => {
 // { "readAt": ISO time, "accounts": [as in read_usage], "credits": { "balance": number, "readAt": ISO time } }
 // No file, or a part that can't be right, means "no data" on the page. Nothing is guessed here.
 const QUOTA = process.env.OFFICE_QUOTA_FILE || join(here, "quota.json");
+// An hourly routine of an agent writes the same numbers, without times, to the folder that all agents share:
+// { "accounts": [as in read_usage], "credits": { "balance": number } }. The time of the file is the time of the reading, so no agent has to know the clock.
+const FEED = process.env.OFFICE_FEED_FILE || (process.env.OFFICE_QUOTA_FILE ? null : join(here, "..", "..", "..", "Shared", "office-limits.json"));
+const readFeed = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
+let lastFeed = null; // kept while the file is being written
+function feed() {
+  if (!FEED) return null;
+  try {
+    const file = readFeed(FEED), readAt = statSync(FEED).mtime.toISOString();
+    if (Array.isArray(file?.accounts)) lastFeed = { readAt, accounts: file.accounts, credits: { balance: file.credits?.balance, readAt } };
+  } catch (error) { if (error.code === "ENOENT") lastFeed = null; }
+  return lastFeed;
+}
 function quota() {
-  let file;
-  try { file = JSON.parse(readFileSync(QUOTA, "utf8").replace(/^\uFEFF/, "")); } catch { return null; }
+  let file = feed();
+  if (!file) try { file = readFeed(QUOTA); } catch { return null; }
   const time = (value) => { const at = typeof value === "string" ? Date.parse(value) : NaN; return Number.isFinite(at) ? at : null; };
   const past = (value) => { const at = time(value); return at && at < Date.now() + 300000 ? at : null; };
   const word = (value) => typeof value === "string" ? value.slice(0, 40) : "";

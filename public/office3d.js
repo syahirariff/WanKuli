@@ -15,11 +15,11 @@ const WING = 5, WC = 4; // the part on the right with the toilet (WC deep) and t
 const DECK = 23.8; // the decks right of the command hall: bridge, rec deck, training, teleport and the wing
 const PROM = 2.4; // the promenade between the command hall and the front modules
 const FORE = 8; // the front modules: the captain's bridge and the pantry
-const SOUTH = 7.4; // the hangar and the target range
+const SOUTH = 7.4; // the hangar and the power lab
 const LOWER = 19.9; // the front modules go from -LOWER to LOWER, however big the command hall is
 // Office life, in minutes of the clock on the wall, so a page refresh does not start the wait again
 export const EVERY = { round: 7, toilet: 6, pantry: 25 };
-const LEISURE = { phone: "on the phone", game: "playing a game", cards: "playing cards", football: "playing table football", snooker: "playing snooker", ps5: "playing PS5", stretch: "stretching", yawn: "yawning", doze: "dozing off", spin: "swinging on the chair", plant: "watering the plants", window: "looking out into space", water: "getting water", chat: "chatting with a colleague", toilet: "in the toilet", pantry: "in the pantry", snack: "getting food from the pantry", gym: "in the training room", karaoke: "testing the teleport pads", golf: "repairing the ship", dart: "at target practice" };
+const LEISURE = { alert: "answering an emergency call", phone: "on the phone", game: "playing a game", cards: "playing cards", football: "playing table football", snooker: "playing snooker", ps5: "playing PS5", stretch: "stretching", yawn: "yawning", doze: "dozing off", spin: "swinging on the chair", plant: "watering the plants", window: "looking out into space", water: "getting water", chat: "chatting with a colleague", toilet: "in the toilet", pantry: "in the pantry", snack: "getting food from the pantry", gym: "in the training room", karaoke: "testing the teleport pads", golf: "repairing the ship", dart: "training superpowers" };
 const RISE = 0.47; // how much higher the hips are when standing
 const PACE = 3; // walking speed, units a second
 // What people say for fun. The boss joins in and nobody gets told off.
@@ -101,6 +101,171 @@ function picture(w, h, draw) {
   draw(canvas.getContext("2d"), w, h);
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return map;
+}
+
+// The team's jet: a long black carrier with a wedge nose, grey armour, a V tail and low wings with bent tips.
+// All numbers are points of a flat drawing: p runs from the tail (228) to the nose (1717), y from the top down to the ground (455),
+// and w is the distance to the middle. Both sides are the same, so only one half is written down.
+const JET = { scale: 0.0053, mid: 972, floor: 455, yaw: -0.78 };
+const nearJet = (ship, side, along) => ({ x: ship.x + side * Math.cos(JET.yaw) + along * Math.sin(JET.yaw), z: ship.z - side * Math.sin(JET.yaw) + along * Math.cos(JET.yaw) }); // a place on the floor, seen from the jet
+const jetPoint = ([w, y, p]) => new THREE.Vector3(w * JET.scale, (JET.floor - y) * JET.scale, (p - JET.mid) * JET.scale);
+function jetModel(craft) {
+  const BLACK = "#1d1f23", COAL = "#292b30", STEEL = "#3a3d43", GREY = "#63666b", PALE = "#7c7f85", INK = "#0b0c0e", RED = paint("#ff2420", 0.75), WHITE = paint("#e4e7ea", 0.35);
+  const sets = new Map(); // one list of triangles per colour
+  const face = (color, points, inside, both = true) => { // a flat piece that looks away from "inside"
+    for (const side of both ? [1, -1] : [1]) {
+      const at = points.map(([w, y, p]) => jetPoint([w * side, y, p])), heart = jetPoint([inside[0] * side, inside[1], inside[2]]);
+      const normal = new THREE.Vector3();
+      for (let i = 1; i < at.length - 1 && normal.lengthSq() < 1e-12; i++) normal.crossVectors(at[i].clone().sub(at[0]), at[i + 1].clone().sub(at[0]));
+      normal.normalize();
+      if (normal.dot(at[0].clone().sub(heart)) < 0) { at.reverse(); normal.negate(); }
+      if (!sets.has(color)) sets.set(color, { spots: [], normals: [] });
+      const { spots, normals } = sets.get(color);
+      for (let i = 1; i < at.length - 1; i++) for (const v of [at[0], at[i], at[i + 1]]) { spots.push(v.x, v.y, v.z); normals.push(normal.x, normal.y, normal.z); }
+    }
+  };
+  const middle = (points) => points.reduce((sum, q) => sum.map((v, i) => v + q[i] / points.length), [0, 0, 0]);
+  const solid = (a, b, color, rim = color, both = true) => { // a plate: outside a, inside b, same number of corners
+    const heart = middle([...a, ...b]);
+    face(color, a, heart, both); face(rim, b, heart, both);
+    a.forEach((q, i) => { const n = (i + 1) % a.length; face(rim, [q, a[n], b[n], b[i]], heart, both); });
+  };
+  const block = (w1, w2, y1, y2, p1, p2, color, both = true) => solid([[w1, y1, p1], [w2, y1, p1], [w2, y2, p1], [w1, y2, p1]], [[w1, y1, p2], [w2, y1, p2], [w2, y2, p2], [w1, y2, p2]], color, color, both);
+
+  // Body: cross-sections from the tail to the nose, each from the ridge down to the keel
+  const ribs = [
+    [318, 184, [8, 186], [26, 194], [26, 206], [10, 214], 215], [470, 141, [24, 143], [68, 172], [74, 206], [28, 240], 242],
+    [590, 133, [34, 136], [94, 172], [102, 228], [44, 283], 285], [720, 125, [42, 128], [112, 182], [126, 264], [62, 335], 337],
+    [885, 129, [48, 132], [118, 194], [136, 312], [80, 434], 436], [1030, 154, [50, 157], [116, 206], [130, 332], [88, 441], 443],
+    [1200, 173, [50, 176], [114, 212], [124, 332], [88, 440], 442], [1400, 195, [50, 198], [114, 223], [124, 318], [84, 425], 427],
+    [1560, 212, [48, 215], [114, 233], [122, 312], [98, 384], 386], [1700, 227, [46, 230], [110, 242], [114, 312], [94, 368], 370],
+  ].map(([p, top, a, b, c, d, low]) => ({ p, ring: [[0, top], a, b, c, d, [0, low]] }));
+  const lean = (p, y) => (p < 1600 ? p : p + (230 - y) * 0.28 + 12); // the front is cut off at an angle
+  const skins = [BLACK, BLACK, COAL, BLACK, INK];
+  for (let i = 0; i + 1 < ribs.length; i++) for (let k = 0; k < 5; k++) {
+    const [a, b] = [ribs[i], ribs[i + 1]], at = (rib, n) => [...rib.ring[n], lean(rib.p, rib.ring[n][1])];
+    const q = [at(a, k), at(a, k + 1), at(b, k + 1), at(b, k)], heart = [0, 300 - (i < 2 ? 100 : 0), (a.p + b.p) / 2];
+    face(skins[k], [q[0], q[1], q[2]], heart); face(skins[k], [q[0], q[2], q[3]], heart);
+  }
+  face(COAL, [[0, 184, 318], [8, 186, 318], [26, 194, 318], [26, 206, 318], [10, 214, 318], [0, 215, 318]], [0, 200, 400]); // the end of the tail
+  const hull = (p, y) => { // how wide the body is at one point of its side
+    const n = Math.max(0, Math.min(ribs.length - 2, ribs.findIndex((rib) => rib.p > p) - 1)), t = Math.min(1, (p - ribs[n].p) / (ribs[n + 1].p - ribs[n].p));
+    const ring = ribs[n].ring.map(([w, h], i) => [w + (ribs[n + 1].ring[i][0] - w) * t, h + (ribs[n + 1].ring[i][1] - h) * t]);
+    const next = ring.findIndex(([, h]) => h > y), k = next < 0 ? 4 : Math.max(0, next - 1), s = Math.max(0, Math.min(1, (y - ring[k][1]) / (ring[k + 1][1] - ring[k][1] || 1)));
+    return ring[k][0] + (ring[k + 1][0] - ring[k][0]) * s;
+  };
+  const armour = (p, y) => 118 + (y - 206) * 0.8 - Math.max(0, p - 1380) * 0.05; // the side armour stands like an A
+  const panel = (points, color, on = hull, lift = 2) => { const q = points.map(([p, y]) => [on(p, y) + lift, y, p]); face(color, q, [0, q[0][1], q[0][2]]); };
+  const seam = (points, color, thick = 3, on = hull, lift = 3) => { // a line over the skin
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [[p1, y1], [p2, y2]] = [points[i], points[i + 1]], long = Math.hypot(p2 - p1, y2 - y1), steps = Math.max(1, Math.ceil(long / 45)), dx = (-(y2 - y1) / long) * thick / 2, dy = ((p2 - p1) / long) * thick / 2;
+      for (let s = 0; s < steps; s++) { const from = [p1 + (p2 - p1) * s / steps, y1 + (y2 - y1) * s / steps], to = [p1 + (p2 - p1) * (s + 1) / steps, y1 + (y2 - y1) * (s + 1) / steps];
+        panel([[from[0] + dx, from[1] + dy], [to[0] + dx, to[1] + dy], [to[0] - dx, to[1] - dy], [from[0] - dx, from[1] - dy]], color, on, lift); }
+    }
+  };
+  const plate = (points, color, rim, thick = 15, on = armour) => solid(points.map(([p, y]) => [on(p, y), y, p]), points.map(([p, y]) => [on(p, y) - thick, y, p]), color, rim);
+
+  // Grey armour on the front half: the A-frame with its skirt, and the sides of the nose
+  plate([[1118, 200], [1322, 212], [1378, 219], [1428, 281], [1414, 322], [1038, 322]], GREY, COAL);
+  plate([[1036, 324], [1413, 324], [1392, 372], [1215, 352], [1150, 372], [1012, 376]], "#55585d", COAL);
+  plate([[1012, 380], [1152, 377], [1216, 358], [1390, 378], [1380, 398], [1060, 402]], COAL, INK);
+  seam([[1052, 292], [1180, 268], [1426, 281]], INK, 2.5, armour); seam([[1118, 200], [1038, 322]], PALE, 3, armour); seam([[1036, 324], [1413, 324]], INK, 3, armour);
+  const nose = (p, y) => hull(p, y) + 3;
+  for (const strip of [[[1384, 226], [1540, 236], [1540, 275], [1430, 281]], [[1540, 236], [1696, 246], [1690, 275], [1540, 275]], [[1430, 281], [1540, 275], [1540, 309], [1420, 312]], [[1540, 275], [1690, 275], [1684, 309], [1540, 309]]]) panel(strip, GREY, nose);
+  seam([[1428, 272], [1470, 250], [1590, 262], [1700, 262]], INK, 2.5, nose); seam([[1420, 290], [1560, 290], [1600, 268]], INK, 2.5, nose); seam([[1420, 313], [1688, 313]], INK, 4, nose);
+  // Hatch with the red arrow, red edge, lights, grilles
+  const pod = (p, y) => 180 + (y - 214) * 0.27; // the hatch stands out from the armour
+  solid([[1182, 214], [1301, 220], [1258, 311], [1222, 311]].map(([p, y]) => [pod(p, y), y, p]), [[1182, 214], [1301, 220], [1258, 311], [1222, 311]].map(([p, y]) => [armour(p, y) - 12, y, p]), PALE, COAL);
+  panel([[1194, 221], [1290, 226], [1253, 304], [1227, 304]], INK, pod, 1.5); panel([[1206, 226], [1278, 230], [1262, 285], [1240, 300], [1219, 285]], STEEL, pod, 3); panel([[1229, 246], [1252, 246], [1250, 266], [1230, 266]], INK, pod, 4.5);
+  seam([[1228, 228], [1240, 246], [1252, 228]], RED, 6, pod, 6);
+  seam([[1322, 213], [1378, 220], [1427, 281], [1410, 330], [1388, 376], [1381, 396]], RED, 7, armour, 3);
+  seam([[596, 160], [637, 215], [637, 232]], RED, 5, hull, 9); seam([[608, 178], [606, 192], [621, 193]], RED, 3.5, hull, 9);
+  seam([[1196, 361], [1222, 359]], paint("#25e04a", 1), 6, armour, 4); seam([[1402, 381], [1410, 381]], RED, 8, hull, 6);
+  for (const [from, to, y] of [[1160, 1218, 188], [1265, 1323, 198]]) seam([[from, y], [to, y + 5]], PALE, 6); for (const p of [1228, 1242, 1256]) seam([[p, 186], [p, 204]], STEEL, 7);
+  seam([[780, 333], [850, 334]], PALE, 4); seam([[645, 207], [660, 207]], PALE, 6);
+  // Panel lines along the dark body
+  for (const line of [[[640, 170], [900, 200], [1110, 216]], [[630, 255], [820, 290], [1030, 332]], [[700, 322], [920, 352]], [[740, 262], [960, 262], [1080, 268]]]) seam(line, INK, 2.5);
+  seam([[520, 152], [700, 165], [900, 180], [1180, 205]], STEEL, 3); seam([[970, 254], [1085, 262]], STEEL, 4);
+
+  // Chin under the nose, the keel and two skids
+  solid([[92, 372, 1380], [92, 350, 1555], [92, 395, 1572], [92, 400, 1475], [92, 432, 1380]], [[-92, 372, 1380], [-92, 350, 1555], [-92, 395, 1572], [-92, 400, 1475], [-92, 432, 1380]], COAL, BLACK, false);
+  solid([[128, 436, 905], [128, 455, 905], [128, 452, 1175], [128, 438, 1350], [128, 425, 1350]], [[50, 436, 905], [50, 455, 905], [50, 452, 1175], [50, 438, 1350], [50, 425, 1350]], STEEL, COAL);
+  panel([[1090, 420], [1290, 417], [1200, 430], [1110, 430]], INK, () => 129);
+
+  // Tail: a tall V and two lower fins behind it, like a fish tail from the side
+  solid([[92, 164, 604], [40, 206, 320], [262, 83, 240], [262, 78, 292]], [[70, 176, 604], [22, 212, 326], [262, 88, 246], [262, 84, 290]], STEEL, COAL);
+  solid([[96, 236, 628], [46, 208, 318], [212, 274, 250], [212, 308, 228], [212, 315, 300]], [[84, 246, 622], [30, 222, 326], [208, 280, 254], [208, 314, 232], [208, 319, 298]], STEEL, COAL);
+  block(20, 62, 172, 205, 400, 440, INK); for (const p of [345, 395, 425, 460]) block(50, 72, 207, 216, p, p + 12, STEEL);
+  solid([[60, 140, 465], [70, 145, 520], [104, 184, 585], [96, 190, 560]], [[54, 152, 465], [64, 156, 520], [92, 190, 585], [84, 196, 560]], INK, INK);
+  const fin = (p, y) => 426 - 1.755 * y - 0.0765 * p; for (const [y, from, to] of [[116, 288, 300], [126, 292, 304]]) seam([[from, y], [to, y]], INK, 4, fin, 8);
+
+  // Cockpit: a low glass roof with dark frames
+  const roof = [[28, 117, 812], [28, 117, 862], [28, 120, 905]], sill = [[62, 138, 800], [66, 141, 866], [58, 147, 930]], tip = [30, 151, 985];
+  const heart = [0, 150, 870], GLASS = new THREE.MeshLambertMaterial({ color: "#9aa1a8", emissive: "#77828c", emissiveIntensity: 0.3 });
+  face(COAL, [[0, 116, 812], roof[0], roof[1], [0, 116, 862]], heart); face(COAL, [[0, 116, 862], roof[1], roof[2], [0, 119, 905]], heart);
+  face(COAL, [[0, 116, 812], roof[0], sill[0], [0, 128, 740]], heart); face(BLACK, [roof[0], sill[0], [44, 132, 740], [0, 128, 740]], heart);
+  face(GLASS, [roof[0], roof[1], sill[1], sill[0]], heart); face(GLASS, [roof[1], roof[2], sill[2], sill[1]], heart); face(GLASS, [roof[2], sill[2], tip], heart); face(GLASS, [[0, 119, 905], roof[2], tip, [0, 150, 992]], heart);
+  const frames = [[roof[0], sill[0]], [roof[1], sill[1]], [roof[2], sill[2]], [roof[2], tip], [sill[0], sill[1]], [sill[1], sill[2]], [sill[2], tip], [roof[0], roof[1]], [roof[1], roof[2]], [[0, 119, 905], [0, 150, 992]]];
+  const bar = (a, b, thick, color) => { const up = [0, -thick, 0], out = [thick, 0, 0], move = (q, ...by) => by.reduce((r, m) => r.map((v, i) => v + m[i]), q); solid([move(a, up), move(a, out), move(a, [0, thick, 0]), move(a, [-thick, 0, 0])], [move(b, up), move(b, out), move(b, [0, thick, 0]), move(b, [-thick, 0, 0])], color); };
+  for (const [a, b] of frames) bar(a, b, 3.2, INK);
+
+  // Front: a brow with two red lights, and an open bay with machines behind it
+  const front = (w, y, back = 0) => [w, y, lean(1700, y) + 1 - back], look = [0, 300, 1500];
+  face(STEEL, [front(0, 227), front(46, 230), front(110, 242), front(112, 264), front(0, 276)], look);
+  face(COAL, [front(0, 276), front(112, 264), front(114, 312), front(98, 316), front(90, 274), front(0, 284)], look); face(COAL, [front(114, 312), front(94, 368), front(76, 354), front(98, 316)], look); face(COAL, [front(0, 370), front(94, 368), front(76, 354), front(0, 354)], look);
+  face(INK, [front(0, 284, -1), front(90, 274, -1), front(98, 316, -1), front(76, 354, -1), front(0, 354, -1)], look);
+  for (const [a, b] of [[[58, 246], [84, 248]], [[84, 248], [82, 261]], [[82, 261], [56, 260]], [[56, 260], [58, 246]]]) bar(front(...a, -3), front(...b, -3), 2, RED);
+  const inside = (w1, w2, y1, y2, out, color) => solid([front(w1, y1, 4), front(w2, y1, 4), front(w2, y2, 4), front(w1, y2, 4)], [front(w1, y1, -out), front(w2, y1, -out), front(w2, y2, -out), front(w1, y2, -out)], color);
+  for (let i = 0; i < 4; i++) { inside(24, 60 - i * 2, 290 + i * 7, 294 + i * 7, 4, STEEL); inside(66, 86 + i * 2, 286 + i * 7, 290 + i * 7, 4, COAL); }
+  inside(0, 20, 288, 314, 4, COAL); inside(0, 13, 318, 329, 8, GREY); inside(0, 9, 320, 327, 10, INK); inside(0, 66, 334, 343, 7, GREY); inside(68, 82, 322, 330, 7, PALE); inside(0, 76, 348, 351, 9, STEEL);
+  for (const w of [12, 30, 48]) inside(w, w + 12, 335.5, 341.5, 9, INK);
+  face(STEEL, [[9, 276, 1704], [0, 231, 1717], [0, 278, 1709]], look);
+
+  // Engines between the body and the armour, with fans at both ends, and the gun at the nose
+  const round = (r, from, to, w, y, color, r2 = r) => { for (const side of [-1, 1]) { const at = jetPoint([w * side, y, (from + to) / 2]), m = put(craft, tube(r2 * JET.scale, r * JET.scale, (to - from) * JET.scale, 20), color, at.x, at.y, at.z); m.rotation.x = Math.PI / 2; } };
+  round(37, 985, 1392, 165, 366, COAL); round(40, 1380, 1398, 165, 366, STEEL); round(40, 975, 992, 165, 366, STEEL); round(32, 1390, 1400, 165, 366, INK); round(32, 972, 980, 165, 366, INK);
+  round(10, 1392, 1408, 165, 366, PALE); round(10, 962, 980, 165, 366, PALE);
+  for (const p of [1401, 971]) for (let i = 0; i < 3; i++) for (const side of [-1, 1]) { const at = jetPoint([165 * side, 366, p]); put(craft, box(62 * JET.scale, 3 * JET.scale, 2 * JET.scale, 0.001), GREY, at.x, at.y, at.z, false).rotation.z = i * Math.PI / 3; }
+  for (const dy of [-5, 5]) round(3.6, 1640, 1722, 122, 292 + dy, INK); round(8, 1700, 1717, 122, 292, INK); block(112, 132, 282, 302, 1628, 1660, BLACK);
+  for (const side of [-1, 1]) for (const [r, out, color] of [[16, 0, STEEL], [10, 3, INK]]) { const at = jetPoint([(hull(889, 405) + 2 + out) * side, 405, 889]); put(craft, tube(r * JET.scale, r * JET.scale, 0.03, 20), color, at.x, at.y, at.z).rotation.z = Math.PI / 2; }
+
+  // Low wings on a strut, with bent tips, slots and a row of holes
+  solid([[78, 412, 1050], [248, 374, 1040], [252, 388, 1040], [78, 434, 1050]], [[78, 412, 1390], [248, 374, 1385], [252, 388, 1385], [78, 434, 1390]], COAL, BLACK);
+  const wing = (a, b, color) => solid([[a.w, a.y, a.p1], [a.w, a.y, a.p2], [b.w, b.y, b.p2], [b.w, b.y, b.p1]], [[a.w, a.y + a.h, a.p1], [a.w, a.y + a.h, a.p2], [b.w, b.y + b.h, b.p2], [b.w, b.y + b.h, b.p1]], color, COAL);
+  const root = { w: 240, y: 367, h: 22, p1: 1060, p2: 1375 }, bend = { w: 412, y: 371, h: 13, p1: 1040, p2: 1262 }, end = { w: 492, y: 343, h: 7, p1: 985, p2: 1105 };
+  wing(root, bend, STEEL); wing(bend, end, GREY);
+  const over = (a, b, s, t) => [a.w + (b.w - a.w) * s, a.y + (b.y - a.y) * s - 2, a.p1 + (b.p1 - a.p1) * s + (a.p2 - a.p1 + (b.p2 - b.p1 - a.p2 + a.p1) * s) * t], under = [300, 500, 1150];
+  for (const [s1, s2, t1, t2, color] of [[0.06, 0.94, 0.1, 0.16, INK], [0.06, 0.48, 0.6, 0.64, COAL], [0.54, 0.94, 0.6, 0.64, COAL], [0.49, 0.52, 0.04, 0.96, INK]]) face(color, [over(root, bend, s1, t1), over(root, bend, s2, t1), over(root, bend, s2, t2), over(root, bend, s1, t2)], under);
+  for (const t of [0.3, 0.62]) face(INK, [over(bend, end, 0.08, t), over(bend, end, 0.94, t), over(bend, end, 0.94, t + 0.12), over(bend, end, 0.08, t + 0.12)], under);
+  for (let i = 0; i < 12; i++) { const s = 0.1 + i * 0.068 + (i > 5 ? 0.04 : 0), q = over(root, bend, s, 0.99), y = q[1] + 11 - s * 4; for (const side of [-1, 1]) { const at = jetPoint([q[0] * side, y, q[2] + 2]); put(craft, tube(4.4 * JET.scale, 4.4 * JET.scale, 0.02, 10), PALE, at.x, at.y, at.z, false).rotation.x = Math.PI / 2; put(craft, tube(2.8 * JET.scale, 2.8 * JET.scale, 0.03, 10), INK, at.x, at.y, at.z, false).rotation.x = Math.PI / 2; } }
+  for (const w of [306, 320]) for (const p of [1120, 1230]) block(w, w + 3, 352, 398, p, p + 4, INK);
+
+  // Back: the loading ramp under the tail with a yellow and black edge, and white clamps
+  const ramp = (w, s) => [w, 335 + s * 99 + 3, 720 + s * 165 - 3], above = [0, 250, 900], YELLOW = paint("#ffe11f", 0.5);
+  face(STEEL, [ramp(0, 0.06), ramp(62, 0.06), ramp(56, 0.95), ramp(0, 0.95)], above);
+  const edge = [[0, 0.1], [57, 0.1], [51, 0.91], [0, 0.91]], dash = (a, b, n) => { for (let i = 0; i < n; i++) { const mix = (t) => { const q = ramp(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); return [q[0], q[1] + 2, q[2] - 2]; }; bar(mix(i / n), mix((i + 1) / n), 2.4, i % 2 ? INK : YELLOW); } };
+  dash(edge[0], edge[1], 7); dash(edge[1], edge[2], 13); dash(edge[2], edge[3], 6);
+  block(5, 8, 203, 223, 312, 317, WHITE); block(0, 22, 212, 214.5, 311, 317, WHITE);
+
+  for (const [color, { spots, normals }] of sets) {
+    const shell = new THREE.BufferGeometry();
+    shell.setAttribute("position", new THREE.Float32BufferAttribute(spots, 3)); shell.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    put(craft, shell, color);
+  }
+  // Painted numbers, easy to read from both sides
+  const mark = (w, h, draw, p1, p2, y1, y2, on, lift, inner = false) => {
+    const map = picture(w, h, draw), ink = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+    for (const side of [-1, 1]) {
+      const sheet = new THREE.BufferGeometry(), at = [[p1, y1], [p2, y1], [p2, y2], [p1, y2]].map(([p, y]) => jetPoint([(on(p, y) + lift) * side, y, p])), u = (side < 0) !== inner ? [0, 1, 1, 0] : [1, 0, 0, 1];
+      const order = side < 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+      sheet.setAttribute("position", new THREE.Float32BufferAttribute(at.flatMap((v) => [v.x, v.y, v.z]), 3)); sheet.setAttribute("uv", new THREE.Float32BufferAttribute(u.flatMap((v, i) => [v, i < 2 ? 1 : 0]), 2)); sheet.setIndex(order); sheet.computeVertexNormals();
+      ink.side = THREE.DoubleSide; put(craft, sheet, ink, 0, 0, 0, false);
+    }
+  };
+  const write = (pen, text, x, y, size) => { pen.fillStyle = "#eef1f4"; pen.font = `700 ${size}px Bahnschrift, 'Segoe UI', sans-serif`; pen.textBaseline = "middle"; pen.fillText(text, x, y); };
+  mark(256, 72, (pen) => write(pen, "VC-242", 8, 38, 70), 1598, 1664, 321, 341, hull, 5);
+  for (const inner of [false, true]) mark(256, 160, (pen) => { write(pen, "GC", 4, 46, 88); write(pen, "001 WD", 46, 122, 54); }, 316, 378, 118, 158, fin, inner ? -20 : 6, inner);
+  return [165, 366, 970]; // where the flames come out
 }
 
 // The team sign: public/sign.png (1920 x 1080), trimmed top and bottom to the board's 2:1 shape
@@ -691,6 +856,17 @@ function person(parent, { shirt, index, trousers = "#252e3a", boss = false, hero
   legsTo(made, 0);
   return made;
 }
+// In an emergency ClarkKent flies and BarryAllen runs with lightning behind him
+function powers(body, id) {
+  if (id === "clarkkent") { body.flies = true; body.air = 0; body.g.rotation.order = "YXZ"; }
+  if (id !== "barryallen") return;
+  body.bolts = live(group(body.g)); body.bolts.visible = false;
+  const light = new THREE.MeshBasicMaterial({ color: "#ffe25a" });
+  [[-0.2, 0.45], [0.18, 0.85], [-0.05, 1.3]].forEach(([x, y], n) => {
+    const points = Array.from({ length: 9 }, (_, j) => new THREE.Vector3(x + (j % 2 ? 0.1 : -0.1), y + ((j + n) % 2 ? 0.09 : -0.09), -0.3 - j * 0.26));
+    for (let j = 1; j < points.length; j++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, points[j].distanceTo(points[j - 1]) + 0.02), light); bar.position.lerpVectors(points[j - 1], points[j], 0.5); body.bolts.add(bar); bar.lookAt(body.bolts.localToWorld(points[j].clone())); }
+  });
+}
 // 0 sits, 1 stands. "swing" is the step while walking.
 function legsTo({ body, legs, skirt, drape }, stand, swing = 0) {
   const rise = RISE * stand + (swing ? 0.015 * Math.max(0, 1 - Math.abs(swing) / STRIDE) : 0); // highest as the legs pass
@@ -865,7 +1041,7 @@ const BALLS = [["#f7f4ea", 0, -0.9, 0.15], ...[[0, 0], [1, -0.5], [1, 0.5], [2, 
 // The plan of a space headquarters. In the middle of it: a command hall with eight sides. A round table stands in its centre and the
 // consoles stand in rings around it, all facing it; the lead has the platform under the big screen. A bridge leads to the rec deck,
 // the training room, the teleport bay and the wing with toilet and med bay. The promenade in front leads to the captain's bridge
-// (the user's room) and the pantry with all food and supplies, and behind those are the hangar and the target range.
+// (the user's room) and the pantry with all food and supplies, and behind those are the hangar and the power lab.
 export function layout(agents, leadId, teamOf, order) {
   const lead = agents.find((a) => a.id === leadId) || null;
   const teams = new Map();
@@ -918,8 +1094,8 @@ export function layout(agents, leadId, teamOf, order) {
     stock: [[17.75, cn + 3.3, 1.1, 1.4], [17.75, cn + 5.6, 1.1, 1.4]],
     tables: [-5.5, -1.5, 2.5].map((x) => ({ x, z: cn + 5.2 })),
   };
-  // Free time: "gym" is the training room, "karaoke" the teleport bay, "golf" the hangar with the ship and "dart" the target range
-  const gz = northEdge + 0.8, pz = northEdge + 12.2, ship = { x: -3.4, z: fz0 + 3.3 }, pod = { x: -15.6, z: fz0 + 3.4 };
+  // Free time: "gym" is the training room, "karaoke" the teleport bay, "golf" the hangar with the ship and "dart" the power lab
+  const gz = northEdge + 0.8, pz = northEdge + 12.2, ship = { x: -3.4, z: fz0 + 3.9 }, pod = { x: -15.6, z: fz0 + 3.4 };
   const fun = {
     gym: { x: tx, z: northEdge + 3.9, w: 7, d: 7.4,
       solid: [[tx - 2.2, gz + 1.2, 0.9, 1.9], [tx + 0.6, gz + 2.6, 1.3, 0.6], [tx - 2.0, gz + 4.4, 1.1, 0.7], [tx + 2.6, gz + 4.2, 0.4, 1.6]],
@@ -928,11 +1104,11 @@ export function layout(agents, leadId, teamOf, order) {
       solid: [[tx, pz - 2.7, 5.6, 0.7]],
       spots: [-1.75, 1.75].map((dx) => ({ x: tx + dx, z: pz + 0.1, look: { x: tx + dx * 0.4, z: pz + 6 } })) },
     golf: { x: (6.7 - LOWER) / 2, z: fz0 + SOUTH / 2, w: LOWER + 6.7, d: SOUTH, ship, pod,
-      solid: [[ship.x, ship.z, 1.8, 5.6], [ship.x, ship.z - 0.9, 7.4, 2], [pod.x, pod.z, 2.8, 2.8], [5.2, fz0 + 1, 1.6, 1.2]],
-      spots: [-1, 1].map((side) => ({ x: ship.x + side * 1.6, z: ship.z + 1.7, look: { x: ship.x, z: ship.z + 1.5 } })) },
-    dart: { x: (LOWER + 6.7) / 2, z: fz0 + SOUTH / 2, w: LOWER - 6.7, d: SOUTH, targets: [1.5, 3.7, 5.9].map((dz) => ({ x: 8.2, z: fz0 + dz })),
-      solid: [...[1.5, 3.7, 5.9].map((dz) => [8.2, fz0 + dz, 0.4, 0.8]), [19.3, fz0 + 2.2, 0.6, 2.6]],
-      spots: [{ x: 15.2, z: fz0 + 2.6, look: { x: 8.2, z: fz0 + 1.5 } }, { x: 15.2, z: fz0 + 4.8, look: { x: 8.2, z: fz0 + 5.9 } }] },
+      solid: [[5.2, fz0 + 1, 1.6, 1.2], [pod.x, pod.z, 2.8, 2.8], ...[-3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2, 3.6].map((along) => [0, along, 1.3]), ...[-1, 1].flatMap((side) => [[side * 1.1, 1.25, 1.6], [side * 1.95, 1.05, 1.3]])].map(([a, b, c, d]) => { if (d) return [a, b, c, d]; const { x, z } = nearJet(ship, a, b); return [x, z, c, c]; }),
+      spots: [-1, 1].map((side) => ({ ...nearJet(ship, side * 1.3, 3), look: nearJet(ship, 0, 2.85) })) },
+    dart: { x: (LOWER + 6.7) / 2, z: fz0 + SOUTH / 2, w: LOWER - 6.7, d: SOUTH, bots: [1.5, 3.7, 5.9].map((dz) => ({ x: 8.2, z: fz0 + dz })), screen: [6.95, fz0 + 2.45], rack: [19.3, fz0 + 2.2, 0.6, 2.6],
+      solid: [...[1.5, 3.7, 5.9].map((dz) => [8.2, fz0 + dz, 0.9, 0.9]), [6.95, fz0 + 2.45, 0.3, 4.3], [19.3, fz0 + 2.2, 0.6, 2.6]],
+      spots: [1.5, 3.7, 5.9].map((dz) => ({ x: 13.6, z: fz0 + dz, look: { x: 8.2, z: fz0 + dz } })) }, // three lanes: a hero on the right, a dummy bot on the left
   };
   const printer = { x: hall.x + (hall.corner - 0.75) / Math.SQRT2, z: hall.z - (hall.corner - 0.75) / Math.SQRT2, face: -turn };
   return { width, depth, mainSouth, cn, fz0, fz1, mid, hall, recWest, voids, med, printer, seats, free, tables, lead, room, toilet, pantry, games, fun, medBay,
@@ -1121,7 +1297,7 @@ export function paths(width, depth, blocks) {
   return route;
 }
 
-const FUN = { phone: "\u{1F4F1}", game: "\u{1F3AE}", cards: "\u{1F0CF}", football: "\u26BD", snooker: "\u{1F3B1}", ps5: "PS5", stretch: "\u{1F646}", yawn: "\u{1F971}", doze: "\u{1F4A4}", spin: "\u{1F300}", plant: "\u{1FAB4}", window: "\u{1FA90}", water: "\u{1F4A7}", chat: "\u{1F4AC}", toilet: "\u{1F6BD}", pantry: "\u2615", snack: "\u{1F35C}", gym: "\u{1F4AA}", karaoke: "\u2728", golf: "\u{1F527}", dart: "\u{1F3AF}" };
+const FUN = { alert: "\u{1F6A8}", phone: "\u{1F4F1}", game: "\u{1F3AE}", cards: "\u{1F0CF}", football: "\u26BD", snooker: "\u{1F3B1}", ps5: "PS5", stretch: "\u{1F646}", yawn: "\u{1F971}", doze: "\u{1F4A4}", spin: "\u{1F300}", plant: "\u{1FAB4}", window: "\u{1FA90}", water: "\u{1F4A7}", chat: "\u{1F4AC}", toilet: "\u{1F6BD}", pantry: "\u2615", snack: "\u{1F35C}", gym: "\u{1F4AA}", karaoke: "\u2728", golf: "\u{1F527}", dart: "\u{1F94A}" };
 const GLYPHS = ["</>", "{ }", "✓", "Aa"];
 function glyph(kind) {
   return shape(`glyph ${kind}`, () => picture(128, 96, (pen) => {
@@ -1143,7 +1319,475 @@ function sprite(parent, kind, size) {
   return s;
 }
 
-export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, safeInsets }) {
+// ---- The power lab: the heroes practise their powers on three dummy bots. Every hit gives points, points give levels,
+// and the level of the team decides how many stars a mission gets.
+export const LEVELS = [0, 500, 1200, 2100, 3300, 5000, 7200, 10000, 13500, 18000];
+export const levelOf = (points) => LEVELS.filter((from) => (points || 0) >= from).length;
+export const starsOf = (level) => (level < 3 ? 1 : level < 6 ? 2 : 3);
+export const BOT_MODES = {
+  easy: { name: "Easy", hp: 100, times: 1, slide: 0, shoots: 0 },
+  normal: { name: "Normal", hp: 130, times: 1.5, slide: 0.42, shoots: 0 },
+  hard: { name: "Hard", hp: 160, times: 2, slide: 0.42, shoots: 0.7 },
+};
+const LAB = "power-lab"; // what a click on a bot or the big screen gives
+const TASK_POINTS = 150, BEATEN_POINTS = 20, BY_HAND = 60;
+const BOTS = [["Bot Kentang", "#c8924a"], ["Sir Tin Tong", "#9aacc4"], ["Dr. Skru", "#4fa68c"]];
+const BOT_SAYS = {
+  hit: ["Aduh! Siapa punya tangan tu?", "Ouch, macam kena tampar!", "Eh, slow sikit boleh?"],
+  down: ["Timber! Aku jatuh elegan.", "Bruk! Lantai ni kenal aku."],
+  up: ["Tunggu, aku pasang bolt dulu.", "Skru kiri, skru kanan, siap!"],
+};
+const HERO_SAYS = {
+  clarkkent: [["Okay, lepas ni aku terbang!", "Tangan kuat, badan ready."], ["Bot tu tumbang, power!", "Senang je, jangan risau."]],
+  brucewayne: [["Plan dah siap, gadget ready.", "Fikir dulu, pukul kemudian."], ["Gadget jalan betul-betul, bro.", "Otak aku lagi laju, bot."]],
+  dianaprince: [["Tali lasso dah ikat, jom!", "Pedang kilat, hati tenang."], ["Lasso ikat, pedang settle.", "Kalah ke? Belum lagi, bot."]],
+  barryallen: [["Kaki ready, sekelip mata!", "Jangan blink, nanti miss!"], ["Eh dah habis? Cepat kan?", "Laju gila, bot tak sempat!"]],
+  arthurcurry: [["Ombak panggil, aku datang.", "Laut ni rumah aku, jom!"], ["Laut menang, bot hanyut.", "Raja laut tak pernah lembik."]],
+  other: [["Jom training!", "Blaster ready!"], ["Settle satu bot!", "Not bad, kan?"]],
+};
+const labHero = (name) => heroOf(name)?.id || "other";
+const { lerp: blend, smoothstep: rise } = THREE.MathUtils;
+const peak = (u, at, before = 0.16, after = 0.26) => rise(u, at - before, at) * (1 - rise(u, at + 0.04, at + after)); // one strike: out and back
+const during = (u, from, to, soft = 0.2) => rise(u, from, from + soft) * (1 - rise(u, to - soft, to));
+
+// What each hero can do. time: seconds, hits: [when, share of the damage]. run(c) poses the hero and draws the effect at c.u seconds.
+// Damage is 10 for each second, so every attack is worth the same and nobody levels up faster than the others.
+const TAU = Math.PI * 2, CLOSE = 4.35; // how far a hero goes forward to stand in front of the bot
+const DRILLS = {
+  clarkkent: [
+    { name: "Heat Vision", time: 3, hits: [[1, 0.3], [1.6, 0.3], [2.2, 0.4]], run(c) {
+      const on = during(c.u, 0.6, 2.5, 0.15), up = during(c.u, 0, 3, 0.6);
+      c.go(0, up * 0.5 + c.sin(c.t * 3) * 0.04 * up); c.arms(0.3, -0.35, 0.3, -0.35, 0.4); c.head(0.1 - up * 0.12);
+      if (on < 0.02) return;
+      for (const side of [-1, 1]) { const eye = c.face(side * 0.095, 0.03, 0.27), end = c.chest(side * 0.05); c.beam("#ff3a1e", eye, end, 0.05 * on, 0.6); c.beam("#ffe2c0", eye, end, 0.02 * on, 1); c.orb("#ff7a3a", eye, 0.06 * on, 0.8); }
+      c.orb("#ffb13a", c.chest(), 0.16 + c.sin(c.t * 40) * 0.05, 0.75 * on); c.bot.burn = Math.max(c.bot.burn, rise(c.u, 0.8, 2)); c.spark(c.chest(), 2, "#ffb347", 2.4);
+    } },
+    { name: "Freeze Breath", time: 4, hits: [[1.5, 0.15], [2.1, 0.15], [3.15, 0.7]], run(c) {
+      const breath = during(c.u, 0.7, 2.4, 0.2), draw = during(c.u, 0, 0.8, 0.3), fly = c.fly(2.7, 3.1, 3.4, 3.9);
+      if (c.u < 2.7) { c.arms(-0.1 - draw * 0.3, -0.5, -0.1 - draw * 0.3, -0.5, 0.45); c.body.body.rotation.x = -0.18 * draw + 0.2 * breath; c.head(-0.1 * draw); } else c.punch(fly > 0.5 ? peak(c.u, 3.15) : 0, 1);
+      if (breath > 0.02) { const mouth = c.face(0, -0.12, 0.28); c.cone("#bfeaff", mouth, c.chest(), 0.62, 0.3 * breath); c.cone("#ffffff", mouth, c.chest(), 0.34, 0.3 * breath); c.spark(mouth, 3, "#e8f8ff", 7, { toward: c.chest(), life: 0.6, drop: 0, size: 0.8 }); }
+      c.bot.frost = true; if (c.u < 3.15) c.bot.ice = Math.max(c.bot.ice, rise(c.u, 1, 2.3)); else if (c.bot.ice) { c.bot.ice = 0; c.spark(c.chest(), 46, "#bfeaff", 5, { size: 1.9, life: 0.9 }); }
+    } },
+    { name: "Sky Punch", time: 5, hits: [[2.5, 0.75], [3.3, 0.25]], run(c) {
+      const { u } = c, go = rise(u, 2.05, 2.5) * (1 - rise(u, 3.7, 4.6)), high = rise(u, 0.4, 1.3) * (1 - rise(u, 2.05, 2.5)) * 3.2 + during(u, 3.7, 4.8, 0.4) * 0.7;
+      if (u < 0.45) { c.legs(0.8); c.arms(0.5, -0.6, 0.5, -0.6, 0.2); return; }
+      const dive = during(u, 2.02, 2.56, 0.1); c.go(CLOSE * go + rise(u, 0.4, 1.3) * (1 - go) * (u < 2.5 ? 0.8 : 0), high, 0, dive * 1.1);
+      if (u < 2.05) { c.arms(-0.1, -0.2, -2.95, -0.05, 0.1); if (u < 1.3) for (let n = 0; n < 2; n++) c.ring("#9fdcff", c.at(0.2, 0.15 + n * 0.5), (u * 2 + n * 0.5) % 1 * 1.2, 1 - ((u * 2 + n * 0.5) % 1), "up"); }
+      else if (u < 2.6) { c.arms(-0.2, -0.2, -2.9, -0.05, 0.05); c.beam("#8fd0ff", c.at(CLOSE * go - 1.2, high + 1.9), c.at(CLOSE * go - 0.1, high + 1.1), 0.16 * dive, 0.35); }
+      else { c.arms(-0.85, -1.6, blend(-0.4, -2.5, peak(u, 3.3)), blend(-1.6, -0.3, peak(u, 3.3)), 0.05); }
+      c.shock("#9fdcff", 2.5, 1.7);
+    } },
+  ],
+  brucewayne: [
+    { name: "Combo Strike", time: 3, hits: [[0.75, 0.2], [1.1, 0.2], [1.45, 0.2], [1.95, 0.4]], run(c) {
+      c.dash(0.05, 0.5, 2.3, 2.85); const { u } = c;
+      const left = peak(u, 0.75) + peak(u, 1.45), right = peak(u, 1.1), kick = peak(u, 1.95, 0.22, 0.34);
+      c.arms(blend(-0.9, -1.6, left), blend(-1.75, -0.05, left), blend(-0.9, -1.6, right), blend(-1.75, -0.05, right), -0.02); c.body.body.rotation.y = (right - left) * 0.45; c.kick(kick);
+      for (const at of [0.75, 1.1, 1.45, 1.95]) c.flash(at, "#ffd479");
+    } },
+    { name: "Scan & Hit", time: 3, hits: [[2.0, 0.5], [2.35, 0.5]], run(c) {
+      const { u } = c, scan = during(u, 0.15, 1.35), throws = [1.72, 2.07];
+      const toss = Math.max(...throws.map((at) => peak(u, at, 0.2, 0.3)));
+      c.arms(blend(-0.3, -1.45, scan), blend(-0.6, -0.1, scan), blend(-0.7, -1.7, toss), blend(-1.9, -0.05, toss), 0.02); c.body.body.rotation.y = toss * 0.3 - 0.15;
+      if (scan > 0.02) { const y = 1.2 + c.sin(u * 7) * 0.85; c.ring("#5cd2ff", c.spot(0, y), 0.72, 0.9 * scan, "up"); c.cone("#5cd2ff", c.hand(0), c.spot(0, y), 0.5, 0.16 * scan); }
+      const mark = during(u, 1.1, 2.5); if (mark > 0.02) for (const r of [0.14, 0.26]) c.ring("#ff5548", c.chest(), r + (1 - mark) * 0.5, mark, "hero");
+      throws.forEach((at, n) => { const k = (u - at) / 0.28; if (k > 0 && k < 1) { const p = c.at(0.5, 1.5, 0.15).lerp(c.chest(), k); p.z += Math.sin(k * Math.PI) * (n ? 0.5 : -0.5); const m = c.model("gadget"); m.position.copy(p); m.rotation.y = u * 40; } c.flash(at + 0.28, "#ffd479"); });
+    } },
+    { name: "Grapple Kick", time: 4, hits: [[1.55, 0.7], [3, 0.3]], run(c) {
+      const { u } = c, line = during(u, 0.35, 1.5, 0.15), zip = rise(u, 0.95, 1.52), home = rise(u, 1.6, 2.35), k = zip * (1 - home);
+      c.go((CLOSE - 0.15) * k, Math.sin(Math.min(1, zip) * Math.PI * 0.5) * 0.45 * (1 - home) + Math.sin(home * Math.PI) * 1.1, 0, 0);
+      const toss = peak(u, 2.72, 0.2, 0.3); c.arms(-0.6, -1.2, blend(-0.8, -1.55, Math.max(line, toss)), blend(-1.6, -0.05, Math.max(line, toss)), 0.05);
+      if (zip > 0 && home < 0.15) c.kick(1, true); else if (home > 0 && home < 1) { c.body.legs.forEach((leg) => { leg.hip.rotation.x = -1.5 * during(home, 0, 1, 0.3); leg.knee.rotation.x = 1.9 * during(home, 0, 1, 0.3); }); c.lie(-home * TAU); }
+      if (line > 0.02) { const from = c.hand(1), to = from.clone().lerp(c.chest(), rise(u, 0.35, 0.62)); c.beam("#dfe8f5", from, to, 0.016, 1); c.orb("#ffd479", to, 0.06, 1); }
+      const fly = (u - 2.74) / 0.26; if (fly > 0 && fly < 1) { const m = c.model("gadget"); m.position.copy(c.at(0.5, 1.5, 0.15).lerp(c.chest(), fly)); m.rotation.y = u * 40; }
+      c.flash(1.55, "#ffd479"); c.shock("#ffd479", 1.55, 0.9); c.flash(3, "#ffd479");
+    } },
+  ],
+  dianaprince: [
+    { name: "Lasso Slam", time: 4, hits: [[1.95, 0.35], [2.8, 0.65]], run(c) {
+      const { u } = c, spin = during(u, 0, 1.15, 0.25), rope = rise(u, 1, 1.35) * (1 - rise(u, 3.1, 3.4)), pull = during(u, 1.6, 2.5, 0.35), slam = during(u, 2.45, 3.2, 0.3);
+      c.arms(blend(-0.7, -1.3, rope), -0.9, blend(blend(-1.3, -2.9, spin), blend(-1.9, -0.7, pull), rope), blend(-0.5, -0.15, spin), 0.06); c.body.body.rotation.x = 0.1 + slam * 0.22 - pull * 0.28; if (pull > 0.1) c.legs(0.93);
+      const grip = c.hand(1), LOOP = 18, gold = "#ffd24a";
+      if (spin > 0.05 && rope < 0.3) { const mid = grip.clone(); mid.y += 0.35; c.chain(gold, Array.from({ length: LOOP + 1 }, (_, i) => { const a = (i / LOOP) * TAU + u * 13; return new THREE.Vector3(mid.x + Math.cos(a) * 0.62 * spin, mid.y + Math.sin(a + 1) * 0.08, mid.z + Math.sin(a) * 0.62 * spin); }), 0.022); c.beam(gold, grip, new THREE.Vector3(mid.x + Math.cos(u * 13) * 0.62 * spin, mid.y, mid.z + Math.sin(u * 13) * 0.62 * spin), 0.018, 1); }
+      if (rope > 0.02) {
+        c.bot.held = true; c.bot.pull = pull * 0.55 - slam * 0.1; const heart = c.spot(0, 1.25).lerp(grip, 1 - rope), far = heart.clone(); far.x += 0.46 * rope;
+        c.chain(gold, [0, 0.25, 0.5, 0.75, 1].map((k) => { const p = grip.clone().lerp(far, k); p.y -= Math.sin(k * Math.PI) * 0.22 * (1 - pull); return p; }), 0.024);
+        for (const dy of [-0.12, 0.05]) c.chain(gold, Array.from({ length: LOOP + 1 }, (_, i) => new THREE.Vector3(heart.x + Math.cos((i / LOOP) * TAU) * 0.48, heart.y + dy, heart.z + Math.sin((i / LOOP) * TAU) * 0.52)), 0.026);
+        c.spark(heart, 1, gold, 1.5);
+      }
+      c.shock("#ffd24a", 2.8, 1.4);
+    } },
+    { name: "Sword Slash", time: 3, hits: [[0.85, 0.3], [1.3, 0.3], [1.8, 0.4]], run(c) {
+      c.dash(0.05, 0.55, 2.3, 2.85); const { u } = c, cuts = [[0.85, 1], [1.3, -1], [1.8, 0]];
+      const now = cuts.find(([at]) => u < at + 0.25) || cuts[2], k = rise(u, now[0] - 0.14, now[0] + 0.14);
+      if (u < 2.2) { c.arms(-0.7, -1.5, now[1] ? -1.5 : blend(-2.9, -0.5, k), -0.25, now[1] ? blend(-0.9, 0.9, k) * now[1] : 0); c.body.body.rotation.y = now[1] * blend(0.5, -0.5, k); } else c.arms(-0.7, -1.5, -0.8, -0.9, 0.05);
+      c.hold("sword");
+      cuts.forEach(([at, way]) => { const on = peak(u, at, 0.08, 0.28); if (on > 0.03) { const arc = c.model("slash"); arc.position.copy(c.spot(0.62, 1.3)); arc.rotation.set(0, Math.PI / 2, way ? way * 0.45 + Math.PI / 2 : 0.05, "YXZ"); arc.scale.setScalar(0.9 + (1 - on) * 0.4); arc.children[0].material.opacity = on; } c.flash(at, "#fff2c8"); });
+    } },
+    { name: "Deflect & Bash", time: 3, hits: [[1, 0.35], [1.95, 0.65]], run(c) {
+      const { u } = c, block = during(u, 0.2, 1.25, 0.2);
+      if (u < 1.35) { c.arms(blend(-0.5, -1.35, block), blend(-0.8, -1.2, block), blend(-0.5, -1.35, block), blend(-0.8, -1.2, block), -0.3 * block); c.head(0.08); }
+      c.shoot(0.35, 0.62, 0.95); const back = during(u, 0.68, 1.12, 0.1), wrists = c.at(0.55, 1.6);
+      if (back > 0.02) { c.beam("#ffe07a", wrists, c.chest(), 0.045 * back, 0.9); c.orb("#fff4c9", wrists, 0.2 * back, 0.85); c.spark(wrists, 2, "#ffe07a", 3); }
+      if (u > 1.35) { const k = rise(u, 1.4, 1.95) * (1 - rise(u, 2.2, 2.85)); c.go(CLOSE * k, Math.sin(rise(u, 1.4, 1.95) * Math.PI) * 1 + Math.sin(rise(u, 2.2, 2.85) * Math.PI) * 0.5); c.arms(-1.35, -0.9, -0.5, -1.3, -0.1); const m = c.model("shield"); m.position.copy(c.at(CLOSE * k + 0.55, c.body.g.position.y + 1.45)); }
+      c.shock("#ffd24a", 1.95, 1.2); c.flash(1.95, "#fff2c8");
+    } },
+  ],
+  barryallen: [
+    { name: "Speed Flurry", time: 3, hits: [[0.5, 0.1], [0.72, 0.1], [0.94, 0.1], [1.16, 0.1], [1.38, 0.1], [1.6, 0.1], [1.82, 0.15], [2.15, 0.25]], run(c) {
+      const { u } = c, k = rise(u, 0.12, 0.3) * (1 - rise(u, 2.4, 2.6)), busy = during(u, 0.28, 2.3, 0.08);
+      const round = busy * 1.25 * s1(u * 9); c.go(CLOSE * k + busy * 0.1 * Math.cos(u * 18), 0, round * 0.45, 0, -round * 0.3);
+      if (k > 0 && k < 1) c.sprint(); else if (busy) { const fast = Math.sin(u * 46); c.arms(blend(-0.9, -1.6, Math.max(0, fast)), blend(-1.7, -0.05, Math.max(0, fast)), blend(-0.9, -1.6, Math.max(0, -fast)), blend(-1.7, -0.05, Math.max(0, -fast)), 0); } else c.ready();
+      if (busy) { c.zap(c.at(CLOSE - 0.4, 1.7, -0.5), c.chest(0.2), 0.02); c.zap(c.at(CLOSE - 0.4, 1, 0.5), c.chest(-0.2), 0.02); for (let n = 1; n < 4; n++) c.orb("#ffcf4a", c.at(CLOSE - 0.2, 1.3, Math.sin((u - n * 0.04) * 9) * 0.56), 0.26 - n * 0.05, 0.22); }
+      for (const [at] of DRILLS.barryallen[0].hits) c.flash(at, "#ffe25a");
+    } },
+    { name: "Lightning Throw", time: 2, hits: [[0.9, 0.5], [1.2, 0.5]], run(c) {
+      const { u } = c, wind = during(u, 0, 0.85, 0.2), shot = during(u, 0.8, 1.35, 0.06);
+      c.arms(-0.9, -1.2, blend(blend(-0.6, 0.9, wind), -1.6, shot), blend(-1.2, -0.3, wind), 0.1); c.body.body.rotation.y = wind * -0.5 + shot * 0.3;
+      if (wind > 0.1) { for (let n = 0; n < 3; n++) { const a = u * 16 + n * 2.1; c.zap(c.at(Math.cos(a) * 0.6, 0.5 + n * 0.5, Math.sin(a) * 0.6), c.at(Math.cos(a + 1.4) * 0.6, 0.8 + n * 0.5, Math.sin(a + 1.4) * 0.6), 0.018); } c.orb("#ffe25a", c.hand(1), 0.14 * wind, 0.8); }
+      if (shot > 0.02) { const from = c.hand(1); c.zap(from, c.chest(), 0.05); c.zap(from, c.chest(0.1), 0.022, "#ffffff"); c.orb("#fff3a8", c.chest(), 0.3 * shot, 0.7); c.spark(c.chest(), 2, "#ffe25a", 4); }
+    } },
+    { name: "Time Rewind", time: 5, hits: [[0.9, 0.35], [3.5, 0.65]], run(c) { // hits, turns the time back, and hits again where it hurts
+      const { u } = c, turn = during(u, 1.3, 3, 0.3), past = u < 1.3 ? u : u < 3 ? blend(1.3, 0, rise(u, 1.4, 2.9)) : u - 2.6, k = rise(past, 0.5, 0.72) * (1 - rise(u, 4.1, 4.4));
+      c.go(CLOSE * k); if (k > 0 && k < 1) c.sprint(); else if (k) c.punch(peak(past, 0.9), 1); else if (turn) c.arms(-0.4, -1.1, -2.3, -0.6, 0.3); else c.ready();
+      if (turn > 0.02) { const m = c.model("clock"); m.position.copy(c.at(2.6, 2.3)); m.scale.setScalar(turn * 1.15); m.userData.hands.forEach((hand, n) => { hand.rotation.z = u * (n ? 14 : 3); }); c.bot.pull = Math.sin(u * 30) * 0.03 * turn; c.ring("#8fe3ff", c.at(CLOSE * k, 0.1 + ((u * 1.5) % 1) * 2), 0.7, turn * 0.8, "up"); }
+      c.flash(0.9, "#ffe25a"); c.flash(3.5, "#ffe25a"); c.shock("#ffe25a", 3.5, 1.3);
+    } },
+  ],
+  arthurcurry: [
+    { name: "Trident Throw", time: 2.4, hits: [[1.05, 1]], run(c) {
+      const { u } = c, pull = during(u, 0, 0.72, 0.3), toss = peak(u, 0.78, 0.14, 0.4), home = rise(u, 1.45, 2);
+      c.arms(blend(-0.5, -1.4, pull), -0.3, blend(blend(-0.9, -2.5, pull), -1.5, toss), blend(-0.9, -1.1, pull) * (1 - toss), 0.08); c.body.body.rotation.y = -0.35 * pull + 0.3 * toss;
+      const m = c.model("trident"), from = c.hand(1), stuck = c.chest(); stuck.x += 0.6;
+      const k = u < 0.75 ? 0 : u < 1.05 ? (u - 0.75) / 0.3 : 1 - home; m.position.copy(from).lerp(stuck, k); m.rotation.set(0, -Math.PI / 2, home > 0 && home < 1 ? home * TAU * 2 : 0, "ZYX");
+      if (u > 0.75 && u < 1.05) c.beam("#8fe3ff", from, m.position, 0.03, 0.6);
+      c.flash(1.05, "#8fe3ff"); c.shock("#8fe3ff", 1.05, 1);
+    } },
+    { name: "Tidal Wave", time: 4, hits: [[2.3, 0.7], [2.7, 0.3]], run(c) {
+      const { u } = c, lift = during(u, 0.1, 1.5, 0.5), push = during(u, 1.3, 2.9, 0.3), f = blend(0.9, 5.9, rise(u, 1.2, 2.75)), high = rise(u, 0.3, 1.3) * (1 - rise(u, 2.5, 3.1));
+      c.arms(blend(-0.5, -2.7, lift) * (1 - push) - 1.5 * push, blend(-0.9, -0.2, Math.max(lift, push)), blend(-0.5, -2.7, lift) * (1 - push) - 1.5 * push, blend(-0.9, -0.2, Math.max(lift, push)), 0.22);
+      if (high > 0.03) { const m = c.model("wave"); m.position.copy(c.at(f, 0)); m.scale.set(0.8 + high * 0.3, high * (1 + Math.sin(u * 9) * 0.04), 1); c.spark(c.at(f + 0.5, 1.5 * high, (Math.random() - 0.5) * 1.5), 3, "#eafaff", 1.8, { size: 1.5 }); }
+      if (u > 2.2 && u < 3.2) { c.bot.wet = 1; c.spark(c.chest(), 4, "#8fdcff", 4.5, { size: 1.4 }); }
+      for (let n = 0; n < 2; n++) { const k = (u * 0.9 + n * 0.5) % 1; c.ring("#8fe3ff", c.at(0.1, 0.05), 0.4 + k * 0.8, lift * (1 - k), "up"); }
+    } },
+    { name: "Shark Call", time: 5, hits: [[3, 1]], run(c) {
+      const { u } = c, call = during(u, 0.1, 1.9, 0.3), pool = during(u, 1, 4.3, 0.5), jump = (u - 2) / 1.5;
+      c.arms(-0.5, -0.9, blend(-0.6, -2.2, call), blend(-1, -1.9, call), blend(0.05, 0.3, call)); c.head(0.06 + c.sin(c.t * 4) * 0.05 * call); if (u > 1.9 && u < 3.4) c.arms(-0.6, -1.1, -1.55, -0.05, 0.05);
+      for (let n = 0; n < 3; n++) { const k = (u * 0.8 + n / 3) % 1; if (call > 0.02) c.ring("#7be8ff", c.at(0.35 + k * 1.6, 2), 0.14 + k * 0.5, call * (1 - k), "hero"); }
+      if (pool > 0.02) { c.pool("#2f9be0", c.at(2.4, 0.05), 1.05 * pool, 0.75); c.ring("#dff6ff", c.at(2.4, 0.06), (1.05 + Math.sin(u * 5) * 0.06) * pool, 0.9, "up"); }
+      if (u > 1.2 && u < 2) { const fin = c.model("fin"); fin.position.copy(c.at(2.4 + Math.cos(u * 8) * 0.55, 0.05, Math.sin(u * 8) * 0.55)); fin.rotation.y = -u * 8; }
+      if (jump > 0 && jump < 1) { const m = c.model("shark"), way = (k) => c.at(blend(2.4, 5.5, k), Math.sin(k * 2.55) * 2.05 - 0.4, c.side * k), p = way(jump); m.position.copy(p); m.lookAt(way(jump + 0.03)); m.userData.jaw.rotation.x = 0.55 * during(jump, 0.3, 0.72, 0.12); m.userData.tail.rotation.y = Math.sin(u * 22) * 0.5; c.spark(p, 2, "#bfeeff", 1.5); }
+      if (u > 2 && u < 2.12) c.spark(c.at(2.4, 0.2), 8, "#dff6ff", 4.5, { up: 3 }); if (u > 2.95 && u < 3.2) { c.bot.wet = 1; c.spark(c.chest(), 7, "#8fdcff", 5, { size: 1.5 }); }
+      c.shock("#8fe3ff", 3, 1.4);
+    } },
+  ],
+  other: [
+    { name: "Pulse Blaster", time: 3, hits: [[1, 0.3], [1.6, 0.3], [2.3, 0.4]], run(c) {
+      const { u } = c, on = during(u, 0.1, 2.8, 0.3), shots = [0.75, 1.35, 2.05]; const back = Math.max(...shots.map((at) => peak(u, at, 0.04, 0.24)));
+      c.arms(-1.5 * on - 0.2, -0.15 - back * 0.5, -1.5 * on - 0.2, -0.15 - back * 0.5, -0.16); c.body.body.rotation.x = 0.06 - back * 0.12;
+      const gun = c.at(0.75 - back * 0.15, 1.7); if (on > 0.5) c.orb("#6fd8ff", gun, 0.09 + 0.05 * Math.sin(u * 20), 0.9);
+      shots.forEach((at) => { const k = (u - at) / 0.25; if (k > 0 && k < 1) { const p = gun.clone().lerp(c.chest(), k); c.orb("#6fd8ff", p, 0.2, 0.8); c.orb("#ffffff", p, 0.1, 1); c.beam("#6fd8ff", gun.clone().lerp(c.chest(), Math.max(0, k - 0.25)), p, 0.07, 0.4); } c.flash(at + 0.25, "#6fd8ff"); });
+    } },
+  ],
+};
+function s1(v) { return Math.sin(v); }
+// Hard bots shoot back with a harmless light. Each hero has an own way to deal with it.
+const COUNTER = { name: "Defence", time: 1.7, hits: [], run(c) {
+  const { u, id, good } = c, on = during(u, 0.25, 1.35, 0.2), lit = during(u, 0.62, 1.05, 0.08), body = c.at(0.25, 1.5);
+  if (!good) { c.ready(); c.shoot(0.3, 0.62, 1.05); if (lit) { c.orb("#ff8a7a", body, 0.25 * lit, 0.6); c.spark(body, 2, "#ff9a8a", 3); } const hurt = during(u, 0.7, 1.5, 0.15); c.go(-0.35 * hurt); c.body.body.rotation.x = -0.3 * hurt; c.head(-0.2 * hurt); return; }
+  if (id === "brucewayne" || id === "barryallen") { c.shoot(0.3, 0.62, 1.05, 7); c.go(0, 0, on * 0.95); if (id === "barryallen") { c.ready(); if (on < 1) c.sprint(); } else { c.legs(1 - on * 0.3); c.arms(-0.9, -1.7, -0.9, -1.7, 0); c.body.body.rotation.z = on * 0.2; } return; }
+  c.shoot(0.3, 0.62, 1.05);
+  if (id === "clarkkent") { c.arms(0.32, -1.55, 0.32, -1.55, 0.62); if (lit) { c.beam("#ff6a5a", body, c.at(0.9, 4.4, 0.8), 0.03 * lit, 0.8); c.orb("#ffd0c8", body, 0.16 * lit, 0.9); c.spark(body, 2, "#ffc2b0", 3); } return; }
+  if (id === "dianaprince") { c.arms(-1.35 * on, -1.2, -1.35 * on, -1.2, -0.3 * on); if (lit) { c.beam("#ffe07a", c.at(0.55, 1.6), c.chest(), 0.03 * lit, 0.9); c.orb("#fff4c9", c.at(0.55, 1.6), 0.18 * lit, 0.9); } return; }
+  c.arms(-1.3 * on - 0.2, -0.3, -1.3 * on - 0.2, -0.3, -0.12);
+  if (id === "arthurcurry") { const m = c.model("trident"); m.position.copy(c.at(0.75, 1.5)); m.rotation.x = u * 24; if (lit) c.orb("#bff0ff", c.at(0.75, 1.5), 0.2 * lit, 0.8); return; }
+  c.ring("#6fd8ff", c.at(0.7, 1.45), 0.75 * on, 0.9 * on, "hero"); c.disk("#6fd8ff", c.at(0.7, 1.45), 0.75 * on, 0.28 * on);
+} };
+
+// The models that the attacks use. They look along +z.
+function labModel(kind) {
+  const g = new THREE.Group(), gold = metal("#d9ad4a"), steel = metal("#dfe6ee"), water = (color, see) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.25, transparent: true, opacity: see });
+  if (kind === "gadget") { put(g, tube(0.17, 0.17, 0.035, 20), "#1d2027"); for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU; put(g, box(0.14, 0.03, 0.06, 0.01), "#3a3f49", Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2).rotation.y = -a; } put(g, tube(0.06, 0.06, 0.045, 12), paint("#ffb545", 1)); }
+  else if (kind === "sword") { put(g, box(0.055, 0.02, 0.82, 0.008), steel, 0, 0, 0.55); put(g, box(0.24, 0.035, 0.05, 0.012), gold, 0, 0, 0.13); put(g, tube(0.022, 0.022, 0.2, 8), "#5a3422", 0, 0, 0.02).rotation.x = Math.PI / 2; put(g, ball(0.035, 10, 8), gold, 0, 0, -0.1); }
+  else if (kind === "slash") { const arc = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.82, 28, 1, -1.1, 2.2), new THREE.MeshBasicMaterial({ color: "#fff3cf", transparent: true, depthWrite: false, side: THREE.DoubleSide })); g.add(arc); }
+  else if (kind === "shield") { const face = put(g, tube(0.44, 0.4, 0.07, 32), gold); face.rotation.z = Math.PI / 2; const ring = put(g, tube(0.33, 0.33, 0.09, 32), metal("#9c2630")); ring.rotation.z = Math.PI / 2; const mid = put(g, tube(0.17, 0.17, 0.12, 6), gold); mid.rotation.z = Math.PI / 2; }
+  else if (kind === "trident") { put(g, tube(0.024, 0.024, 1.5, 10), gold, 0, 0, -0.15).rotation.x = Math.PI / 2; put(g, box(0.36, 0.035, 0.045, 0.012), gold, 0, 0, 0.6); for (const x of [-0.16, 0, 0.16]) { const tip = put(g, shape("prong", () => new THREE.ConeGeometry(0.035, 0.34, 8)), gold, x, 0, x ? 0.77 : 0.84); tip.rotation.x = Math.PI / 2; } }
+  else if (kind === "clock") {
+    const light = new THREE.MeshBasicMaterial({ color: "#ffe9a0" }), blue = new THREE.MeshBasicMaterial({ color: "#8fe3ff", transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.035, 8, 48), light), new THREE.Mesh(new THREE.CircleGeometry(0.8, 40), blue));
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, tick = new THREE.Mesh(box(0.03, i % 3 ? 0.08 : 0.15, 0.03, 0.005), light); tick.position.set(Math.sin(a) * 0.68, Math.cos(a) * 0.68, 0); tick.rotation.z = -a; g.add(tick); }
+    g.userData.hands = [0.36, 0.56].map((long) => { const hand = live(new THREE.Group()), bar = new THREE.Mesh(box(0.04, long, 0.03, 0.008), light); bar.position.y = long / 2; hand.add(bar); g.add(hand); return hand; });
+    g.rotation.y = 0.78; g.userData.keep = true;
+  } else if (kind === "wave") {
+    const side = new THREE.Shape(); side.moveTo(1.1, 0); side.bezierCurveTo(0.7, 0.15, 0.55, 1.5, -0.25, 1.62); side.bezierCurveTo(-0.75, 1.62, -0.82, 1.2, -0.62, 1.02); side.bezierCurveTo(-0.5, 1.25, -0.15, 1.25, -0.1, 0.85); side.bezierCurveTo(-0.05, 0.45, -0.3, 0.1, -0.6, 0); side.lineTo(1.1, 0);
+    const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(side, { depth: 1.9, bevelEnabled: false, curveSegments: 10 }), water("#2f9fe6", 0.78)); mesh.position.z = -0.95; mesh.castShadow = true; g.add(mesh);
+    for (let i = 0; i < 9; i++) put(g, ball(0.13, 10, 8), paint("#f2fbff", 0.5), -0.55 + (i % 3) * 0.12, 1.32 + (i % 2) * 0.2, -0.85 + i * 0.21, false);
+  } else if (kind === "shark" || kind === "fin") {
+    const skin = water("#3fb0f2", 0.9), fin = (parent, x, y, z, wide, high) => { const f = put(parent, shape("finshape", () => { const t = new THREE.Shape(); t.moveTo(-0.5, 0); t.quadraticCurveTo(-0.1, 0.5, -0.45, 1); t.quadraticCurveTo(0.35, 0.7, 0.5, 0); return new THREE.ExtrudeGeometry(t, { depth: 0.12, bevelEnabled: false }).translate(0, 0, -0.06).rotateY(-Math.PI / 2); }), skin, x, y, z); f.scale.set(0.6, high, wide); return f; };
+    if (kind === "fin") { fin(g, 0, 0, 0, 0.5, 0.45); return g; }
+    const trunk = put(g, ball(0.34, 20, 14), skin); trunk.scale.set(0.9, 0.95, 2.5); const belly = put(g, ball(0.3, 16, 12), water("#dff5ff", 0.95), 0, -0.09, 0.08); belly.scale.set(0.85, 0.85, 2.3);
+    fin(g, 0, 0.24, 0, 0.5, 0.42); for (const side of [-1, 1]) { const f = fin(g, side * 0.24, -0.1, 0.15, 0.42, 0.48); f.rotation.z = -side * 1.9; put(g, ball(0.05, 10, 8), "#0e2238", side * 0.22, 0.08, 0.58); }
+    const tail = live(group(g, 0, 0.02, -0.78)); fin(tail, 0, 0, -0.1, 0.4, 0.5); fin(tail, 0, 0, -0.1, 0.32, 0.38).rotation.z = Math.PI;
+    const jaw = live(group(g, 0, -0.1, 0.35)), low = put(jaw, ball(0.2, 14, 10), water("#dff5ff", 1), 0, -0.05, 0.22); low.scale.set(0.9, 0.35, 1.35); for (let i = 0; i < 5; i++) put(jaw, shape("tooth", () => new THREE.ConeGeometry(0.025, 0.07, 6)), "#ffffff", -0.1 + i * 0.05, 0.04, 0.42 - Math.abs(i - 2) * 0.04, false);
+    Object.assign(g.userData, { tail, jaw });
+  }
+  return g;
+}
+function labBot(root, [name, color], x, z, n) {
+  const g = live(group(root, x, 0, z)), shell = new THREE.MeshLambertMaterial({ color }), dark = new THREE.MeshLambertMaterial({ color: "#2b3342" }), lit = new THREE.MeshBasicMaterial({ color: "#6fe0ff" });
+  g.rotation.y = Math.PI / 2;
+  const foot = live(group(g)); put(foot, tube(0.4, 0.48, 0.16, 28), dark, 0, 0.1, 0); put(foot, tube(0.41, 0.41, 0.03, 28), lit, 0, 0.19, 0, false); bake(foot);
+  const lean = live(group(g, 0, 0.18, 0));
+  put(lean, tube(0.08, 0.1, 0.5, 12), dark, 0, 0.22, 0); for (let i = 0; i < 4; i++) put(lean, shape("coil", () => new THREE.TorusGeometry(0.14, 0.028, 8, 20)), metal("#aab4c2"), 0, 0.08 + i * 0.1, 0, false).rotation.x = Math.PI / 2;
+  put(lean, box(0.52, 0.2, 0.4, 0.08), dark, 0, 0.52, 0); put(lean, box(0.8, 0.72, 0.5, 0.17), shell, 0, 0.94, 0); put(lean, tube(0.1, 0.12, 0.16, 12), dark, 0, 1.36, 0);
+  for (const side of [-1, 1]) { put(lean, ball(0.15, 14, 10), dark, side * 0.45, 1.14, 0); put(lean, box(0.05, 0.05, 0.02, 0.01), lit, side * 0.3, 1.2, 0.252, false); }
+  const chest = put(lean, new THREE.CircleGeometry(0.25, 36), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.15, map: shape("botaim", () => picture(128, 128, (pen) => { for (const [r, c] of [[64, "#f4f7fb"], [50, "#e2493b"], [35, "#f4f7fb"], [20, "#e2493b"], [7, "#fff6d8"]]) { pen.fillStyle = c; pen.beginPath(); pen.arc(64, 64, r, 0, 7); pen.fill(); } })) }), 0, 0.93, 0.262, false);
+  const limbs = [-1, 1].map((side) => { const arm = live(group(lean, side * 0.5, 1.14, 0)); put(arm, pill(0.065, 0.28), dark, side * 0.05, -0.2, 0.03).rotation.z = side * 0.25; put(arm, pill(0.09, 0.2), shell, side * 0.13, -0.5, 0.1).rotation.x = -0.4; put(arm, ball(0.12, 14, 10), lit, side * 0.14, -0.7, 0.2); bake(arm); return arm; });
+  const head = live(group(lean, 0, 1.44, 0)); put(head, box(0.62, 0.46, 0.48, 0.15), shell, 0, 0.24, 0); put(head, box(0.5, 0.33, 0.03, 0.012), dark, 0, 0.23, 0.24);
+  for (const side of [-1, 1]) put(head, tube(0.09, 0.09, 0.06, 16), dark, side * 0.33, 0.24, 0).rotation.z = Math.PI / 2;
+  if (n === 0) for (const side of [-1, 1]) { const leaf = put(head, ball(0.11, 12, 8), "#5fb34a", side * 0.09, 0.55, 0); leaf.scale.set(0.6, 1.3, 0.35); leaf.rotation.z = -side * 0.55; } // a potato
+  else if (n === 1) { put(head, box(0.1, 0.14, 0.5, 0.04), "#c8402f", 0, 0.52, -0.02); put(head, box(0.66, 0.08, 0.52, 0.03), metal("#dfe6ee"), 0, 0.44, 0); } // a knight
+  else { put(head, tube(0.06, 0.06, 0.16, 12), metal("#c9d2dc"), 0, 0.52, 0); put(head, tube(0.17, 0.15, 0.07, 6), metal("#dfe6ee"), 0, 0.62, 0); } // a screw
+  const face = picture(128, 84, () => {}), look = live(new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.3), new THREE.MeshBasicMaterial({ map: face }))); look.position.set(0, 0.23, 0.259); head.add(look);
+  bake(head); bake(lean);
+  const ice = live(put(lean, box(1.3, 2, 0.95, 0.22), new THREE.MeshLambertMaterial({ color: "#c9f0ff", emissive: "#6fc9ff", emissiveIntensity: 0.35, transparent: true, opacity: 0.5, depthWrite: false }), 0, 0.95, 0, false)); ice.visible = false;
+  const bar = live(new THREE.Sprite(new THREE.SpriteMaterial({ map: picture(256, 72, () => {}), transparent: true, depthWrite: false }))); bar.scale.set(1.35, 0.38, 1); root.add(bar);
+  const touch = live(put(g, box(1.3, 2.5, 1.1, 0.01), new THREE.MeshBasicMaterial({ visible: false }), 0, 1.25, 0, false)); touch.userData.id = LAB;
+  return { name, color, g, lean, head, limbs, shell, dark, lit, face, ice, bar, touch, chest, x, z, home: z, at: n * 2, hp: 1, max: 1, tilt: 0, speed: 0, twist: 0, burn: 0, cold: 0, wet: 0, flash: 0, pull: 0, held: false, down: 0, seen: "", hurt: 0, calmAt: 0 };
+}
+
+// "office" gives the lab what it needs from the room: who is there, how to pose and how to talk.
+function powerLab(office) {
+  const { labels, say, settled, arms, place, read, write, calm } = office, stats = read("office-training"), set = read("office-training-set");
+  let mode = BOT_MODES[set.mode] ? set.mode : "normal", root = null, bots = [], screen = null, queue = [], stock = new Map(), sparks = [], cloud = null, words = [], saveAt = 0, screenText = "", screenAt = 0;
+  const picks = set.picks && typeof set.picks === "object" ? set.picks : {}, V = (x, y, z) => new THREE.Vector3(x, y, z), one = (list) => list[Math.floor(Math.random() * list.length)], spare = new THREE.Object3D(), tint = new THREE.Color();
+  const isBoss = (desk) => desk.id === "boss", keyOf = (desk) => desk.id, nameOf = (desk) => (isBoss(desk) ? "You" : desk.name.split(" : ")[0]);
+  const scores = (desk) => (stats[keyOf(desk)] ||= { points: 0, hits: 0, bots: 0, best: 0 }), level = (desk) => levelOf(stats[keyOf(desk)]?.points), drillsOf = (desk) => DRILLS[labHero(desk.name)];
+  const keep = () => { saveAt = 0; write("office-training", stats); }, keepSet = () => write("office-training-set", { mode, picks });
+  const trains = (desk) => desk.life?.kind === "dart", laneOf = (desk) => desk.life.steps[0].spot;
+  const free = (desk) => (isBoss(desk) || (desk.state === "free" && !desk.meet && !desk.report && !desk.trips.length && !office.crowd().some((d) => d.trips.some((trip) => trip.toId === desk.id && !trip.given)))) && desk.life?.kind !== "alert" && !(desk.life?.kind === "toilet" && settled(desk));
+
+  // ---- effects: each picture asks for the pieces it needs, the rest stays hidden
+  function use(kind, make) {
+    if (!stock.has(kind)) stock.set(kind, { list: [], n: 0 });
+    const s = stock.get(kind);
+    if (!s.list[s.n]) { const made = live(make()); s.list.push(made); root.add(made); }
+    const node = s.list[s.n++]; node.visible = true; return node;
+  }
+  const light = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const shaft = () => shape("labbeam", () => new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2).translate(0, 0, 0.5)), funnel = () => shape("labcone", () => new THREE.CylinderGeometry(1, 0.08, 1, 20, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5));
+  const along = (kind, geometry, color, a, b, wide, see) => { const m = use(`${kind}${color}`, () => new THREE.Mesh(geometry(), light(color))); m.position.copy(a); m.lookAt(b); m.scale.set(wide, wide, Math.max(0.01, a.distanceTo(b))); m.material.opacity = see; return m; };
+  const flat = (kind, geometry, color, p, r, see, way) => { const m = use(`${kind}${color}`, () => new THREE.Mesh(geometry(), light(color))); m.position.copy(p); m.rotation.set(way === "up" ? Math.PI / 2 : 0, way === "up" ? 0 : Math.PI / 2, 0); m.scale.setScalar(Math.max(0.01, r)); m.material.opacity = see; return m; };
+  const fx = {
+    beam: (color, a, b, wide, see = 1) => along("beam", shaft, color, a, b, wide, see),
+    cone: (color, a, b, wide, see = 1) => along("cone", funnel, color, a, b, wide, see),
+    orb: (color, p, r, see = 1) => flat("orb", () => ball(1, 14, 10), color, p, r, see),
+    ring: (color, p, r, see = 1, way = "up") => flat("ring", () => shape("labring", () => new THREE.TorusGeometry(1, 0.045, 6, 40)), color, p, r, see, way),
+    disk: (color, p, r, see = 1) => flat("disk", () => shape("labdisk", () => new THREE.CircleGeometry(1, 36)), color, p, r, see, "hero"),
+    pool: (color, p, r, see = 1) => flat("pool", () => shape("labdisk", () => new THREE.CircleGeometry(1, 36)), color, p, r, see, "up"),
+    chain: (color, points, wide, see = 1) => { for (let i = 1; i < points.length; i++) fx.beam(color, points[i - 1], points[i], wide, see); },
+    zap: (a, b, wide = 0.03, color = "#ffe25a") => { const n = 7; fx.chain(color, Array.from({ length: n + 1 }, (_, i) => { const p = a.clone().lerp(b, i / n); if (i && i < n) p.add(V((Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.45, (Math.random() - 0.5) * 0.45)); return p; }), wide); },
+    model: (kind) => { const m = use(`model ${kind}`, () => { const g = labModel(kind); if (!["clock", "slash"].includes(kind)) bake(g); return g; }); if (!m.userData.keep) m.rotation.set(0, 0, 0, "XYZ"); return m; },
+    spark(p, n, color, speed, { size = 1, life = 0.55, drop = 7, up = 1, toward = null } = {}) {
+      const way = toward && toward.clone().sub(p).normalize().multiplyScalar(speed);
+      for (let i = 0; i < n && sparks.length < 220; i++) { const r = () => (Math.random() - 0.5) * 2, v = way ? way.clone().add(V(r(), r(), r()).multiplyScalar(speed * 0.11)) : V(r() * speed, (Math.random() * 1.2 - 0.3) * speed * 0.8 + up, r() * speed); sparks.push({ p: p.clone(), v, age: 0, life: life * (0.6 + Math.random() * 0.6), color, size: size * (0.6 + Math.random() * 0.7), drop }); }
+    },
+  };
+  function moveSparks(dt) {
+    sparks = sparks.filter((q) => (q.age += dt) < q.life);
+    sparks.forEach((q, i) => { q.v.y -= q.drop * dt; q.p.addScaledVector(q.v, dt); if (q.p.y < 0.05) { q.p.y = 0.05; q.v.y *= -0.3; } spare.position.copy(q.p); spare.rotation.set(q.age * 9, q.age * 7, 0); spare.scale.setScalar(q.size * (1 - q.age / q.life)); spare.updateMatrix(); cloud.setMatrixAt(i, spare.matrix); cloud.setColorAt(i, tint.set(q.color)); });
+    cloud.count = sparks.length; cloud.instanceMatrix.needsUpdate = true; if (cloud.instanceColor) cloud.instanceColor.needsUpdate = true;
+  }
+  // Numbers that rise from a hit
+  function float(text, p, color, big = 1) {
+    const w = words.reduce((old, x) => (x.age > old.age ? x : old)), pen = w.node.material.map.image.getContext("2d");
+    pen.clearRect(0, 0, 320, 80); pen.font = "900 60px Bahnschrift, 'Segoe UI', sans-serif"; pen.textAlign = "center"; pen.textBaseline = "middle"; pen.lineJoin = "round"; pen.lineWidth = 12; pen.strokeStyle = "rgba(10,18,36,.9)"; pen.strokeText(text, 160, 42, 300); pen.fillStyle = color; pen.fillText(text, 160, 42, 300); w.node.material.map.needsUpdate = true;
+    Object.assign(w, { age: 0, big, x: p.x, y: p.y, z: p.z });
+  }
+  function moveWords(dt) { for (const w of words) { w.age += dt; const k = w.age / 1.3; w.node.visible = k < 1; if (k < 1) { w.node.position.set(w.x + 0.3, w.y + 0.2 + k * 0.9, w.z + 0.3); w.node.material.opacity = 1 - rise(k, 0.6, 1); const size = w.big * (0.8 + rise(k, 0, 0.12) * 0.35 - rise(k, 0.12, 0.25) * 0.15); w.node.scale.set(1.5 * size, 0.375 * size, 1); } } }
+
+  // ---- points and levels
+  function award(desk, points, where) {
+    const mine = scores(desk), before = levelOf(mine.points); mine.points = Math.round(mine.points + points); saveAt ||= performance.now() + 2500;
+    const now = levelOf(mine.points); if (now === before) return;
+    float(`LEVEL ${now}!`, where || V(desk.at.x, 2.7, desk.at.z), "#ffe25a", 1.5); if (trains(desk)) say(desk, `Level up! Level ${now} \u2B50`, 4500); desk.levelUp = 1;
+  }
+
+  // ---- bots
+  function botSays(bot, kind, chance = 1) { const now = performance.now(); if (Math.random() > chance || now < bot.calmAt) return; bot.calmAt = now + 4500; bot.bubble.textContent = one(BOT_SAYS[kind]); bot.bubble.hidden = false; bot.quiet = now + 2600; }
+  function hit(desk, bot, share, last) {
+    const lab = desk.life.lab, { time } = lab.drill, m = BOT_MODES[mode], power = Math.max(1, Math.round(10 * time * share * (1 + 0.05 * (level(desk) - 1)) * (0.92 + Math.random() * 0.16)));
+    bot.hp = Math.max(last ? 0 : 1, bot.hp - power); bot.speed += 2.2 + share * 5.5; bot.twist = (Math.random() - 0.5) * 0.5; bot.flash = 1; bot.hurt = 0.7;
+    const at = V(bot.x + 0.4, 1.25, bot.z); fx.spark(at, 8 + Math.round(share * 16), "#ffd479", 3.5); float(`-${power}`, V(bot.x, 2, bot.z + (Math.random() - 0.5) * 0.4), share > 0.5 ? "#ffb23e" : "#ffffff", share > 0.5 ? 1.15 : 0.85);
+    const mine = scores(desk); mine.hits++; lab.score += Math.round(power * m.times); mine.best = Math.max(mine.best, lab.score);
+    if (bot.hp > 0) botSays(bot, "hit", last ? 0.3 : 0.06);
+    else { bot.down = 0.001; mine.bots++; lab.beaten++; lab.score += BEATEN_POINTS; award(desk, BEATEN_POINTS); bot.calmAt = 0; botSays(bot, "down"); fx.spark(at, 30, bot.color, 5, { size: 1.7, life: 0.9 }); setTimeout(() => { if (root && trains(desk) && Math.random() < 0.7) say(desk, one(HERO_SAYS[labHero(desk.name)][1]), 2600); }, 700); }
+    award(desk, power * m.times);
+  }
+  function drawFace(bot) {
+    const k = bot.down ? (bot.down < 1.9 ? "ko" : "boot") : bot.ice > 0.5 ? "cold" : bot.hurt > 0 ? "hit" : performance.now() % 4300 < 160 ? "blink" : "ok";
+    if (bot.seen === k) return; bot.seen = k;
+    const pen = bot.face.image.getContext("2d"), ink = { ko: "#ff6a5c", hit: "#ffc24a", cold: "#bfeaff", boot: "#7bffb0" }[k] || "#6fe0ff";
+    pen.fillStyle = "#0c1526"; pen.fillRect(0, 0, 128, 84); pen.strokeStyle = pen.fillStyle = ink; pen.lineWidth = 8; pen.lineCap = "round";
+    const line = (...p) => { pen.beginPath(); p.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y))); pen.stroke(); };
+    if (k === "boot") { for (let i = 0; i < 4; i++) pen.fillRect(22 + i * 23, 34, 15, 16); }
+    else for (const x of [38, 90]) { if (k === "ko") { line([x - 11, 20], [x + 11, 42]); line([x + 11, 20], [x - 11, 42]); } else if (k === "hit") { const d = x < 64 ? 1 : -1; line([x - 11 * d, 20], [x + 9 * d, 31], [x - 11 * d, 42]); } else if (k === "blink") line([x - 12, 31], [x + 12, 31]); else { pen.beginPath(); pen.arc(x, 31, k === "cold" ? 7 : 12, 0, 7); pen.fill(); } }
+    if (k === "ko") line([44, 66], [54, 58], [64, 66], [74, 58], [84, 66]); else if (k === "hit") { pen.beginPath(); pen.arc(64, 63, 9, 0, 7); pen.stroke(); } else if (k === "cold") line([42, 62], [50, 68], [58, 60], [66, 68], [74, 60], [84, 66]); else if (k !== "boot") { pen.beginPath(); pen.arc(64, 48, 20, 0.5, 2.64); pen.stroke(); }
+    bot.face.needsUpdate = true;
+  }
+  function drawBar(bot) {
+    const text = `${Math.round(bot.hp)}/${bot.max}`; if (bot.barText === text) return; bot.barText = text;
+    const pen = bot.bar.material.map.image.getContext("2d"), part = bot.hp / bot.max; pen.clearRect(0, 0, 256, 72);
+    pen.font = "800 30px Bahnschrift, 'Segoe UI', sans-serif"; pen.textAlign = "center"; pen.lineWidth = 7; pen.lineJoin = "round"; pen.strokeStyle = "rgba(10,18,36,.9)"; pen.strokeText(bot.name, 128, 28, 240); pen.fillStyle = "#fff"; pen.fillText(bot.name, 128, 28, 240);
+    pen.fillStyle = "rgba(10,18,36,.9)"; pen.beginPath(); pen.roundRect(14, 40, 228, 26, 13); pen.fill(); if (part > 0.01) { pen.fillStyle = part > 0.55 ? "#4be08a" : part > 0.25 ? "#ffb545" : "#ff5a4a"; pen.beginPath(); pen.roundRect(18, 44, Math.max(18, 220 * part), 18, 9); pen.fill(); }
+    bot.bar.material.map.needsUpdate = true;
+  }
+  function moveBot(bot, n, dt) {
+    const m = BOT_MODES[mode], used = office.crowd().some((d) => trains(d) && laneOf(d) === n && settled(d));
+    if (bot.max !== m.hp) { bot.hp = Math.round((bot.hp / bot.max) * m.hp); bot.max = m.hp; }
+    if (!used && !bot.down) { bot.idle = (bot.idle || 0) + dt; if (bot.idle > 3) bot.hp = Math.min(bot.max, bot.hp + dt * 30); } else bot.idle = 0;
+    if (!bot.frost) bot.ice = Math.max(0, bot.ice - dt * 1.5); bot.frost = false;
+    const slide = used && m.slide && !bot.held && !bot.down && !(bot.ice > 0.3); if (slide) bot.at += dt * 1.1;
+    const want = m.slide && used ? Math.sin(bot.at) * m.slide : 0, off = bot.z - bot.home; if (slide || !used) bot.z = bot.home + off + (want - off) * Math.min(1, dt * 3);
+    bot.speed += (-bot.tilt * 75 - bot.speed * 5.5) * dt; bot.tilt = Math.max(-0.5, Math.min(0.85, bot.tilt + bot.speed * dt)); bot.twist *= Math.max(0, 1 - dt * 4);
+    for (const [name, rate] of [["burn", 0.7], ["wet", 0.8], ["flash", 6], ["hurt", 1]]) bot[name] = Math.max(0, bot[name] - dt * rate);
+    let fall = 0, pop = 0;
+    if (bot.down) {
+      bot.down += dt; const d = bot.down; bot.ice = 0;
+      fall = rise(d, 0, 0.42) * (1 - rise(d, 2.2, 2.9)) - Math.sin(during(d, 0.42, 0.75, 0.15) * Math.PI) * 0.06; pop = rise(d, 0.05, 0.75) * (1 - rise(d, 2.4, 3));
+      if (d > 1.9) { const k = (d - 1.9) / 1.2; for (const shift of [0, 0.35]) fx.ring("#6fe0ff", V(bot.x, 0.1 + ((k + shift) % 1) * 2.1, bot.z), 0.75, 0.9, "up"); if (!bot.fixed) { bot.fixed = true; bot.calmAt = 0; botSays(bot, "up", 0.8); } bot.hp = Math.min(bot.max, bot.max * rise(d, 2.2, 3.1)); }
+      if (d > 3.15) Object.assign(bot, { down: 0, fixed: false, hp: bot.max, speed: 0.8, tilt: 0 });
+    }
+    bot.g.position.z = bot.z; bot.lean.rotation.set(-(bot.tilt - bot.pull) * (1 - fall) - fall * 1.42, bot.twist + Math.sin(performance.now() / 900 + n) * 0.04, 0); bot.pull = 0;
+    bot.limbs.forEach((arm, i) => { arm.rotation.set(bot.tilt * 1.3 - fall * 1.2, 0, (i ? 1 : -1) * (0.06 + Math.abs(bot.tilt) * 0.8 + fall * 0.9)); });
+    const hop = Math.sin(pop * Math.PI); bot.head.position.set((n % 2 ? 0.75 : -0.75) * pop, 1.44 + hop * 0.6 - pop * 0.35, 0.25 * pop + bot.tilt * 0.05); bot.head.rotation.set(-pop * 1.2 - bot.tilt * 0.35, 0, pop * (n % 2 ? -2.2 : 2.2));
+    const f = bot.flash * 0.65, { burn, wet } = bot; bot.shell.emissive.setRGB(f + burn * 0.9, f + burn * 0.24 + wet * 0.12, f + wet * 0.3 + bot.ice * 0.35); bot.dark.emissive.setRGB(burn * 0.5 + f * 0.4, burn * 0.1 + f * 0.4, f * 0.4);
+    bot.lit.color.set(bot.down ? (bot.down > 1.9 ? "#7bffb0" : "#5a3a3a") : mode === "hard" ? "#ff6a4a" : mode === "easy" ? "#7bffb0" : "#6fe0ff");
+    bot.held = false; bot.iceMesh.visible = bot.ice > 0.02; bot.iceMesh.material.opacity = bot.ice * 0.55; bot.iceMesh.scale.setScalar(0.85 + bot.ice * 0.15);
+    bot.bar.position.set(bot.x, 2.78, bot.z); drawFace(bot); drawBar(bot);
+    if (!bot.bubble.hidden) { if (performance.now() > bot.quiet) bot.bubble.hidden = true; else place(bot.bubble, V(bot.x, 2.95, bot.z), 12); }
+  }
+
+  // ---- training
+  function begin(desk, lane, by, seconds) {
+    const spot = office.spots()[lane], now = performance.now();
+    desk.life = { kind: "dart", steps: [{ ...spot, spot: lane, stay: Infinity }], i: 0, from: now, crew: [desk.id], match: null, lab: { by, seconds, time: 0, score: 0, beaten: 0, drill: null, rest: 0.7, turn: Math.floor(Math.random() * 3), u: 0 } };
+    for (const d of office.crowd()) if (isBoss(d)) d.trips = d === desk ? [] : d.trips.filter((trip) => trip.visit !== desk.id); // the look at the staff can wait
+    if (by === "user") { desk.rush = { barryallen: 4, clarkkent: 2.4 }[labHero(desk.name)] || 1.9; desk.labRush = true; if (desk.body.flies) desk.body.air = 0; }
+  }
+  const ownerOf = (lane) => office.crowd().find((d) => trains(d) && laneOf(d) === lane), lanes = () => [0, 1, 2].filter((lane) => !ownerOf(lane));
+  function admit() {
+    if (office.crisis()) return;
+    queue = queue.filter(({ desk }) => office.crowd().includes(desk) && free(desk));
+    while (queue.length) {
+      const [{ desk, seconds }] = queue;
+      if (trains(desk)) { Object.assign(desk.life.lab, { by: "user", seconds, time: 0 }); queue.shift(); continue; }
+      const lane = lanes()[0] ?? [0, 1, 2].find((n) => { const d = ownerOf(n); return d && d.life.lab.by !== "user" && !d.life.lab.drill; });
+      if (lane === undefined) return;
+      const before = ownerOf(lane); if (before) leave(before);
+      queue.shift(); begin(desk, lane, "user", seconds);
+    }
+  }
+  function leave(desk) { keep(); desk.life = null; desk.dash = null; }
+  function nextDrill(desk, lab) {
+    if (lab.drill !== COUNTER && lab.drill && Math.random() < BOT_MODES[mode].shoots) { lab.good = Math.random() > Math.max(0.05, 0.5 - level(desk) * 0.05); return COUNTER; }
+    const list = drillsOf(desk), chosen = picks[keyOf(desk)]; return list[chosen] || list[lab.turn++ % list.length];
+  }
+  function context(desk, t, dt) {
+    const { body, life: { lab } } = desk, lane = laneOf(desk), bot = bots[lane], { x, z } = desk.at, side = bot.z - z;
+    const sync = () => { body.g.updateMatrixWorld(true); }, at = (f, y, dz = 0) => V(x - f, y, z + dz + side * Math.max(0, Math.min(1, f / CLOSE)));
+    const c = { ...fx, desk, body, bot, t, dt, side, u: lab.u, id: labHero(desk.name), good: lab.good, sin: Math.sin, at,
+      go(f, y = 0, dz = 0, pitch = 0, turn = 0) { const p = at(f, y, dz); desk.dash = V(p.x - x, y, p.z - z); body.g.position.copy(p); body.g.rotation.order = "YXZ"; body.g.rotation.set(pitch, desk.face + turn, 0); },
+      arms: (...a) => arms(body, ...a), head: (down) => { body.head.rotation.x = down; }, legs: (stand) => legsTo(body, stand), lie: (turn) => { body.g.rotation.x = turn; body.g.position.y += Math.sin(Math.min(1, -turn / TAU) * Math.PI) * 0.5; },
+      ready() { const b = Math.sin(t * 6 + desk.at.z) * 0.05; arms(body, -0.85 + b, -1.7, -0.95 - b, -1.65, 0); body.body.rotation.set(0.1, 0.12, 0); body.body.position.y += b * 0.3; },
+      sprint() { legsTo(body, 1, Math.sin(t * 24) * STRIDE); body.body.rotation.x = 0.25; if (body.bolts) { body.bolts.visible = true; body.bolts.scale.set(Math.sin(t * 47) > 0 ? 1 : -1, 1, 1); } },
+      punch(k, arm) { const a = [-0.9, -1.7, -0.9, -1.7]; a[arm * 2] = blend(-0.9, -1.6, k); a[arm * 2 + 1] = blend(-1.7, -0.05, k); arms(body, ...a, 0); body.body.rotation.y = (arm ? 1 : -1) * k * 0.4; },
+      kick(k, both = false) { body.legs.forEach((leg, i) => { if (i && !both) return; leg.hip.rotation.x = -1.45 * k; leg.knee.rotation.x = 0.15 * k; }); body.body.rotation.x -= 0.35 * k; },
+      dash(out, there, back, home) { const { u } = lab, go = rise(u, out, there), ret = rise(u, back, home); c.go(CLOSE * go * (1 - ret), Math.sin(ret * Math.PI) * 0.75); if (go > 0 && go < 1) { c.sprint(); arms(body, Math.sin(t * 24) * 0.7, -1.3, -Math.sin(t * 24) * 0.7, -1.3, 0); } },
+      fly(out, there, back, home) { const { u } = lab, k = rise(u, out, there) * (1 - rise(u, back, home)), on = during(u, out, home, 0.2); c.go(CLOSE * k, 0.55 * on, 0, 0.5 * during(u, out, there + 0.1, 0.15)); return k; },
+      face: (fx1, fy, fz) => { sync(); return body.head.localToWorld(V(fx1, fy, fz)); }, hand: (arm) => { sync(); return (arm ? body.right : body.left).elbow.localToWorld(V(0, -0.33, 0)); },
+      chest: (dz = 0) => V(bot.x + 0.3, 1.12, bot.z + dz), spot: (dx, y) => V(bot.x + dx, y, bot.z),
+      hold(kind) { const m = fx.model(kind), p = c.hand(1); m.position.copy(p); m.quaternion.copy((body.right.elbow).getWorldQuaternion(new THREE.Quaternion())); m.rotateX(0.35); return m; },
+      flash(when, color) { const k = (lab.u - when) / 0.22; if (k >= 0 && k < 1) { fx.orb(color, V(bot.x + 0.42, 1.25, bot.z), 0.16 + k * 0.4, 0.75 * (1 - k)); fx.ring(color, V(bot.x + 0.45, 1.25, bot.z), 0.2 + k * 0.75, 1 - k, "hero"); } },
+      shock(color, when, size) { const k = (lab.u - when) / 0.55; if (k >= 0 && k < 1) for (const s of [1, 0.6]) fx.ring(color, V(bot.x + 0.2, 0.08, bot.z), 0.4 + k * size * s, 1 - k, "up"); },
+      shoot(charge, from, to, past = 0) { const { u } = lab, eye = V(bot.x + 0.32, 1.12, bot.z), load = during(u, charge, from + 0.1, 0.1), lit = during(u, from, to, 0.08); if (load > 0.02) fx.orb("#ff5a4a", eye, 0.1 + rise(u, charge, from) * 0.14, 0.85); if (lit > 0.02) { const end = past ? V(x + 1.6, 1.5, z) : at(0.5, 1.55); fx.beam("#ff4a3a", eye, end, 0.045 * lit, 0.8); fx.beam("#ffe0d8", eye, end, 0.018 * lit, 1); } },
+    };
+    return c;
+  }
+  function train(desk, t, dt) {
+    const { life, body } = desk, lab = life.lab ||= { by: "self", seconds: 20, time: 0, score: 0, beaten: 0, drill: null, rest: 0.7, turn: 0, u: 0 }, c = context(desk, t, dt), { bot } = c; lab.time += dt; desk.dash = null;
+    if (!lab.said) { lab.said = true; say(desk, one(HERO_SAYS[c.id][0]), 2600); }
+    if (body.air > 0) { body.air = Math.max(0, body.air - dt * 2.4); body.g.position.y = body.air * 2; desk.dash = V(0, body.air * 2, 0); }
+    if (lab.drill && lab.u < lab.drill.time) {
+      const before = lab.u; lab.u += dt; c.u = lab.u; lab.drill.run(c);
+      lab.drill.hits.forEach(([at, share], i, all) => { if (before < at && lab.u >= at) hit(desk, bot, share, i === all.length - 1); });
+      if (lab.drill === COUNTER && before < 1.1 && lab.u >= 1.1) { if (lab.good) { const points = 15 * BOT_MODES[mode].times; lab.score += points; float(`BLOCK +${points}`, V(desk.at.x, 2.7, desk.at.z), "#8dffc0", 1); award(desk, points); if (c.id === "dianaprince") { bot.speed += 2.5; bot.flash = 1; } } else float("OUCH!", V(desk.at.x, 2.7, desk.at.z), "#ff9a8a", 1); }
+      if (lab.u >= lab.drill.time) { lab.rest = 0.45 + Math.random() * 0.4; }
+      return;
+    }
+    c.ready(); lab.rest -= dt;
+    if (lab.rest > 0 || bot.down || bot.ice > 0.5) return;
+    if (lab.time > lab.seconds || lab.stop) { leave(desk); return; }
+    lab.drill = nextDrill(desk, lab); lab.u = 0;
+  }
+
+  // ---- the big screen behind the bots
+  function rows() { return [0, 1, 2].map((lane) => { const d = ownerOf(lane); if (!d) return null; const lab = d.life.lab; return { name: nameOf(d), color: d.color || "#ffd479", level: level(d), drill: !settled(d) ? "On the way" : lab?.drill && lab.u < lab.drill.time ? lab.drill.name : "Get ready", score: lab?.score || 0 }; }); }
+  function team() { const all = office.crowd().filter((d) => !isBoss(d)); return all.length ? all.reduce((sum, d) => sum + level(d), 0) / all.length : 1; }
+  function drawScreen(now) {
+    if (now < screenAt) return; screenAt = now + 250;
+    const list = rows(), lvl = team(), best = office.crowd().filter((d) => stats[keyOf(d)]?.best).map((d) => [nameOf(d), Math.round(stats[keyOf(d)].best)]).sort((a, b) => b[1] - a[1]).slice(0, 3), text = JSON.stringify([list, lvl, best, mode]);
+    if (text === screenText) return; screenText = text;
+    const pen = screen.image.getContext("2d"), put2 = (words, x, y, size, color, align = "left", most = 500) => { pen.font = `800 ${size}px Bahnschrift, 'Segoe UI', sans-serif`; pen.fillStyle = color; pen.textAlign = align; pen.fillText(words, x, y, most); };
+    pen.fillStyle = "#0b1428"; pen.fillRect(0, 0, 896, 448); pen.fillStyle = "#16284a"; pen.fillRect(0, 0, 896, 84); put2("POWER LAB", 30, 60, 54, "#8fe3ff"); put2(`Bots: ${BOT_MODES[mode].name}`, 866, 56, 38, { easy: "#7bffb0", normal: "#ffd479", hard: "#ff8a6a" }[mode], "right");
+    list.forEach((row, i) => { const y = 100 + i * 82; pen.fillStyle = row ? "#13213f" : "#0f1a31"; pen.beginPath(); pen.roundRect(20, y, 856, 72, 14); pen.fill(); put2(String(i + 1), 50, y + 52, 44, "#5f7ba8", "center"); if (!row) { put2("Free", 92, y + 50, 38, "#5f7ba8"); return; } pen.fillStyle = row.color; pen.beginPath(); pen.roundRect(78, y + 12, 8, 48, 4); pen.fill(); put2(row.name, 100, y + 50, 38, "#ffffff", "left", 260); put2(`Lv ${row.level}`, 440, y + 50, 32, "#ffd479", "right"); put2(row.drill, 470, y + 50, 34, "#8fe3ff", "left", 240); put2(String(Math.round(row.score)), 858, y + 52, 44, "#8dffc0", "right", 130); });
+    put2(`Team level ${lvl.toFixed(1)}  ${"\u2605".repeat(starsOf(lvl))}${"\u2606".repeat(3 - starsOf(lvl))}`, 30, 388, 36, "#ffd479"); put2(best.length ? `Best: ${best.map(([n, p]) => `${n} ${p}`).join("  \u00B7  ")}` : "Click a bot to start training", 30, 432, 30, "#cfdcf0", "left", 836);
+    screen.needsUpdate = true;
+  }
+
+  return {
+    level, team: (ids) => { const crew = office.crowd().filter((d) => ids.includes(d.id)); return crew.length ? crew.reduce((sum, d) => sum + level(d), 0) / crew.length : 1; },
+    targets: () => [...bots.map((b) => b.touch), ...(screen ? [screen.node] : [])],
+    build(room, { bots: places, screen: [sx, sz] }) {
+      root = live(group(room)); stock = new Map(); sparks = []; queue = []; screenText = "";
+      bots = places.map(({ x, z }, n) => { const bot = labBot(root, BOTS[n], x, z, n); bot.iceMesh = bot.ice; bot.ice = 0; bot.max = bot.hp = BOT_MODES[mode].hp; bot.bubble = Object.assign(document.createElement("div"), { className: "bubble", hidden: true }); labels.append(bot.bubble); return bot; });
+      cloud = live(new THREE.InstancedMesh(new THREE.BoxGeometry(0.075, 0.075, 0.075), new THREE.MeshBasicMaterial(), 240)); cloud.frustumCulled = false; cloud.count = 0; root.add(cloud);
+      words = Array.from({ length: 14 }, () => { const node = live(new THREE.Sprite(new THREE.SpriteMaterial({ map: picture(320, 80, () => {}), transparent: true, depthWrite: false, depthTest: false }))); node.visible = false; node.renderOrder = 5; root.add(node); return { node, age: 99, big: 1, x: 0, y: 0, z: 0 }; });
+      screen = picture(896, 448, () => {}); screen.node = live(put(root, new THREE.PlaneGeometry(4.2, 2.1), new THREE.MeshBasicMaterial({ map: screen }), sx + 0.13, 3.34, sz, false)); screen.node.rotation.y = Math.PI / 2; screen.node.userData.id = LAB; screenAt = 0; drawScreen(1);
+      bots.forEach((bot) => { drawFace(bot); drawBar(bot); bot.bar.position.set(bot.x, 2.78, bot.z); });
+    },
+    frame(t, dt) {
+      if (!root) return; const now = performance.now(), crowd = office.crowd();
+      for (const s of stock.values()) s.n = 0;
+      admit();
+      for (const d of crowd) {
+        if (d.labRush && (!trains(d) || settled(d))) { d.labRush = false; if (d.life?.kind !== "alert") d.rush = 1; }
+        if (trains(d) && settled(d) && t) train(d, t, dt); else d.dash = null;
+        if (d.levelUp > 0) { d.levelUp -= dt * 0.7; const k = 1 - d.levelUp; for (const shift of [0, 0.3, 0.6]) fx.ring("#ffe25a", V(d.at.x, 0.1 + ((k * 1.6 + shift) % 1) * 2.4, d.at.z), 0.75, Math.min(1, d.levelUp * 2), "up"); }
+      }
+      bots.forEach((bot, n) => moveBot(bot, n, dt)); moveSparks(dt); moveWords(dt); drawScreen(now);
+      for (const s of stock.values()) s.list.forEach((node, i) => { if (i >= s.n) node.visible = false; });
+      if (saveAt && now > saveAt) keep();
+    },
+    join(desk) { const [lane] = [0, 1, 2].filter((n) => lanes().includes(n)).sort(() => Math.random() - 0.5); if (lane !== undefined) begin(desk, lane, "self", 24 + Math.random() * 20); },
+    worked(desk) { award(desk, TASK_POINTS); float(`+${TASK_POINTS} TASK DONE`, V(desk.at.x, 2.6, desk.at.z), "#8dffc0", 1.3); keep(); },
+    train(ids, seconds = BY_HAND) { if (calm.matches) return 0; let n = 0; for (const id of ids) { const desk = office.crowd().find((d) => keyOf(d) === id); if (!desk || !free(desk) || queue.some((q) => q.desk === desk)) continue; queue.push({ desk, seconds }); n++; } return n; },
+    stop(id) { queue = id ? queue.filter((q) => keyOf(q.desk) !== id) : []; for (const d of office.crowd()) if (trains(d) && (!id || keyOf(d) === id)) { if (settled(d) && d.life.lab) { d.life.lab.stop = true; d.life.lab.seconds = 0; } else leave(d); } },
+    mode(name) { if (BOT_MODES[name]) { mode = name; keepSet(); } },
+    pick(id, n) { if (Number.isInteger(n)) picks[id] = n; else delete picks[id]; keepSet(); },
+    now() {
+      const agents = office.crowd().map((d) => {
+        const mine = stats[keyOf(d)] || { points: 0, hits: 0, bots: 0, best: 0 }, lvl = levelOf(mine.points), from = LEVELS[lvl - 1], to = LEVELS[lvl] ?? null, on = trains(d), lab = on && d.life.lab;
+        return { id: keyOf(d), name: nameOf(d), color: d.color || "#ffd479", hero: labHero(d.name), points: Math.round(mine.points), level: lvl, from, to, hits: mine.hits, bots: mine.bots, best: Math.round(mine.best), drills: drillsOf(d).map((x) => x.name), pick: picks[keyOf(d)] ?? null,
+          state: on ? (settled(d) ? (lab.stop ? "stopping" : "training") : "going") : queue.some((q) => q.desk === d) ? "waiting" : free(d) ? "free" : "busy", lane: on ? laneOf(d) : null, drill: (on && lab?.drill?.name) || null, score: Math.round((on && lab?.score) || 0), left: on && lab ? Math.max(0, Math.round(lab.seconds - lab.time)) : 0 };
+      });
+      const list = agents.filter((a) => a.id !== "boss"), lvl = team(), weak = list.filter((a) => a.state === "free").sort((a, b) => a.points - b.points)[0];
+      return { can: !calm.matches, mode, modes: Object.entries(BOT_MODES).map(([id, m]) => ({ id, name: m.name, times: m.times })), level: lvl, stars: starsOf(lvl), agents, next: weak?.name || null, bots: bots.map(({ name, hp, max, down }) => ({ name, hp: Math.round(hp), max, down: Boolean(down) })) };
+    },
+  };
+}
+
+export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, safeInsets, onEmergency = () => {}, onMission = () => {} }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   // Light mode (set from the header button): no shadows, which is the heaviest drawing work.
   let lightMode = false;
@@ -1185,7 +1829,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 26, bottom: -26, near: 1, far: 80 });
-  scene.add(new THREE.HemisphereLight("#e6eeff", "#8f98ad", 2), sun);
+  const sky = new THREE.HemisphereLight("#e6eeff", "#8f98ad", 2);
+  scene.add(sky, sun);
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const clearGlass = new THREE.MeshLambertMaterial({ color: "#bfe0e2", transparent: true, opacity: 0.3, depthWrite: false });
@@ -1194,6 +1839,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
   let spots = null, posts = null, stalls = [], football = null, ps5 = null, nextPlay = 0, matches = [];
   let snooker = null, score = null, scoreText = "", nextWander = 0, nextBoss = 0;
   let roomCenters = {}, globe = null;
+  let crisis = null, jet = null, alarmSign = null, redness = 0; // the emergency call
   // EVERY is the average. Each time is rolled anew, and kept so that a page refresh does not start the wait again.
   const later = (name) => Date.now() + EVERY[name] * 60000 * (0.5 + Math.random());
   const read = (name) => { try { return JSON.parse(localStorage.getItem(name)) || {}; } catch { return {}; } };
@@ -1221,6 +1867,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     board.map.needsUpdate = true;
   }
   function build(agents, leadId) {
+    if (crisis) { const { follow, view } = crisis; endEmergency(); if (follow) { glide = null; camera.position.copy(view.pos); camera.zoom = view.zoom; camera.updateProjectionMatrix(); } }
     if (room) { free(room); scene.remove(room); labels.replaceChildren(); for (const f of flights) scene.remove(f.mesh); flights = []; }
     labels.append(card);
     card.hidden = true; savedView = null; glide = null;
@@ -1364,6 +2011,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       else { halo(seat.x, seat.z, 1.12, 0.1, paint(color, 0.7), 0.026); }
       const seatChair = chair(g, isLead ? "#22304c" : "#39445a");
       const body = person(room, { shirt: color, index, hero: heroOf(agent.name) });
+      powers(body, heroOf(agent.name)?.id);
       body.g.position.set(seat.x, 0, seat.z); body.g.rotation.y = seat.face;
       // Desk with metal legs, drawers, a screen in the team's colour, laptop, bottle, papers and status lamp
       // A row table draws the top and legs for its seats; only the lead keeps a desk of its own
@@ -1529,6 +2177,9 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     for (let i = 0; i < 8; i++) { const a = i * (Math.PI / 4), g = group(room, mx, 1.135, mz); g.rotation.y = -a; put(g, box(0.26, 0.02, 0.5, 0.006), paint("#12305c", 0.5), 1.18, 0, 0, false); put(g, box(0.16, 0.012, 0.05, 0.004), i % 2 ? ICE : AMBER, 1.18, 0.012, 0.12, false); }
     put(room, tube(0.85, 0.3, 0.9, 32), beam, mx, 1.6, mz, false);
     const planet = live(group(room, mx, 2.02, mz)); planet.rotation.z = 0.35; planet.scale.setScalar(0.78); globe = planet;
+    const trouble = live(put(planet, ball(0.13, 14, 10), new THREE.MeshBasicMaterial({ color: "#ff3b30" }), 0.42, 0.42, 0.42, false)); trouble.visible = false;
+    alarmSign = { trouble, wire, call: live(new THREE.Sprite(new THREE.SpriteMaterial({ map: picture(640, 256, () => {}), transparent: true, depthWrite: false }))) };
+    alarmSign.call.position.set(mx, 4.1, mz); alarmSign.call.scale.set(4.5, 1.8, 1); alarmSign.call.visible = false; room.add(alarmSign.call);
     put(planet, ball(0.72, 20, 14), wire, 0, 0, 0, false); put(planet, ball(0.6, 20, 14), new THREE.MeshBasicMaterial({ color: "#3f9fe0", transparent: true, opacity: 0.35, depthWrite: false }), 0, 0, 0, false);
     const orbit = shape("orbit", () => new THREE.TorusGeometry(1.02, 0.018, 6, 64)); put(planet, orbit, AMBER, 0, 0, 0, false).rotation.x = edge - 0.35;
     put(planet, ball(0.07, 10, 8), AMBER, 1.02, 0, 0, false);
@@ -1676,7 +2327,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       put(g, box(1.7, 0.04, 0.03, 0.01), paint("#4be08a", 0.9), -0.05, 0.36, 0.53, false);
     }
 
-    // ---- TRAINING ROOM, TELEPORT BAY, HANGAR and TARGET RANGE ----
+    // ---- TRAINING ROOM, TELEPORT BAY, HANGAR and POWER LAB ----
     {
     const { gym, karaoke: port, golf: bay, dart: range } = plan.fun;
     const roomSign = (text, x, y, z, w) => { // a sign on two thin legs or on a beam
@@ -1727,50 +2378,45 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     // Hangar: a landing pad with the team's jet, a small pod, crates and the light field that keeps the air in
     slab([[-LOWER + 0.25, fz0 + 0.2], [bay.x + bay.w / 2 - 0.2, fz0 + 0.2], [bay.x + bay.w / 2 - 0.2, fz1 - 0.2], [CHAMFER - LOWER + 0.1, fz1 - 0.2], [-LOWER + 0.25, fz1 - CHAMFER - 0.05]], 0, 0.02, 0.014, "#4a566d");
     const { ship, pod } = bay;
-    disc(ship.x, ship.z + 0.1, 3.45, "#333e55", 0.022); halo(ship.x, ship.z + 0.1, 3.45, 0.14, AMBER, 0.03); halo(ship.x, ship.z + 0.1, 2.9, 0.05, ICE, 0.03);
+    disc(ship.x, ship.z - 0.2, 3.45, "#4d5a75", 0.022); halo(ship.x, ship.z - 0.2, 3.45, 0.14, AMBER, 0.03); halo(ship.x, ship.z - 0.2, 2.9, 0.05, ICE, 0.03);
     disc(pod.x, pod.z, 2.1, "#333e55", 0.022); halo(pod.x, pod.z, 2.1, 0.1, AMBER, 0.03);
     for (let i = 0; i < 9; i++) put(room, box(0.5, 0.02, 0.16, 0.005), i % 2 ? "#1a2130" : AMBER, -11.6 + i * 0.5, 0.03, fz1 - 0.5, false);
-    const flat = (points, thick) => new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, z))), { depth: thick, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.06, bevelSegments: 2 });
-    const jet = group(room, ship.x, 0, ship.z), SKIN = "#5b6780", DARK = "#232c3f"; // its nose points to the front
-    for (const [x, z] of [[0, 1.9], [-0.9, -1], [0.9, -1]]) { put(jet, tube(0.05, 0.05, 0.6, 8), "#8f9cb2", x, 0.35, z); put(jet, box(0.2, 0.12, 0.4, 0.05), DARK, x, 0.08, z); }
-    const hull = put(jet, pill(0.62, 3.9), SKIN, 0, 0.98, 0.1); hull.rotation.x = edge; hull.scale.set(1.15, 1, 0.8);
-    const nose = put(jet, new THREE.ConeGeometry(0.5, 1.4, 20), DARK, 0, 0.93, 2.55); nose.rotation.x = edge; nose.scale.set(1.15, 1, 0.75);
-    live(put(jet, flat([[0.3, 1.3], [3.5, -1.3], [3.6, -1.9], [0.3, -1.7], [-0.3, -1.7], [-3.6, -1.9], [-3.5, -1.3], [-0.3, 1.3]], 0.1), SKIN, 0, 0.92, 0)).rotation.x = edge;
-    live(put(jet, flat([[0.6, 0.7], [2.9, -1.15], [2.9, -1.4], [0.6, -0.9], [-0.6, -0.9], [-2.9, -1.4], [-2.9, -1.15], [-0.6, 0.7]], 0.02), DARK, 0, 1.0, 0)).rotation.x = edge;
-    const cockpit = put(jet, ball(0.45, 20, 14), new THREE.MeshLambertMaterial({ color: "#7fd0f5", emissive: "#2b6d99", emissiveIntensity: 0.6 }), 0, 1.36, 1.15); cockpit.scale.set(0.95, 0.75, 1.9);
-    put(jet, box(0.09, 0.06, 1.7, 0.02), DARK, 0, 1.71, 1.1, false);
-    for (const side of [-1, 1]) {
-      const engine = put(jet, tube(0.36, 0.42, 1.9, 20), DARK, side * 1.05, 1.18, -1.4); engine.rotation.x = edge; put(jet, tube(0.29, 0.29, 0.05, 20), paint("#5cc8ff", 1), side * 1.05, 1.18, -2.36, false).rotation.x = edge; put(jet, tube(0.27, 0.27, 0.05, 20), paint("#ffb45e", 0.8), side * 1.05, 1.18, -0.45, false).rotation.x = edge;
-      const fin = live(put(jet, flat([[0, 0], [1.1, 0], [0.25, 1.15], [-0.1, 1.15]], 0.06), SKIN, side * 1.32, 1.4, -1.3)); fin.rotation.set(0, edge, side * -0.3);
-      put(jet, box(0.07, 0.07, 0.5, 0.02), side < 0 ? paint("#ff5a4a", 1) : paint("#4be08a", 1), side * 3.52, 0.95, -1.55, false);
-      for (let i = 0; i < 3; i++) put(jet, box(0.5, 0.02, 0.09, 0.005), AMBER, side * (1.7 + i * 0.42), 1.045, -0.75 - i * 0.2, false);
+    const craft = live(group(room, ship.x, 0, ship.z)), [burnerX, burnerY, burnerZ] = jetPoint(jetModel(craft)).toArray();
+    bake(craft); // one piece, so it can fly
+    const fire = live(group(craft)); fire.visible = false;
+    for (const side of [-1, 1]) for (const [r, long, color, see] of [[0.27, 2.2, "#4fb4ff", 0.45], [0.15, 1.4, "#ffffff", 0.8]]) {
+      const cone = put(fire, shape(`flame${r}`, () => new THREE.ConeGeometry(r, long, 16).translate(0, long / 2, 0)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: see, depthWrite: false }), side * burnerX, burnerY, burnerZ, false);
+      cone.rotation.x = -edge;
     }
+    jet = { g: craft, fire, x: ship.x, z: ship.z }; craft.rotation.order = "YXZ"; craft.rotation.y = JET.yaw;
     const small = group(room, pod.x, 0, pod.z); small.rotation.y = 0.5; // a pod for two
     for (const [x, z] of [[-0.6, 0.6], [0.6, 0.6], [0, -0.8]]) put(small, tube(0.05, 0.07, 0.5, 8), "#8f9cb2", x, 0.25, z);
     const shell = put(small, ball(0.95, 24, 16), "#a9b5c8", 0, 1.05, 0); shell.scale.set(1, 0.72, 1.25);
     const glass = put(small, ball(0.62, 20, 14), new THREE.MeshLambertMaterial({ color: "#7fd0f5", emissive: "#2b6d99", emissiveIntensity: 0.6 }), 0, 1.35, 0.5); glass.scale.set(1.05, 0.75, 1.05);
     for (const side of [-1, 1]) { put(small, tube(0.2, 0.26, 1.2, 16), "#46536d", side * 1.05, 0.95, -0.35).rotation.x = edge; put(small, tube(0.18, 0.18, 0.04, 16), paint("#5cc8ff", 1), side * 1.05, 0.95, -0.97, false).rotation.x = edge; }
-    const [boxX, boxZ] = bay.solid[3];
+    const [boxX, boxZ] = bay.solid[0];
     for (const [dx, y, dz, size, color] of [[-0.35, 0.36, 0.1, 0.72, "#46536d"], [0.42, 0.36, -0.1, 0.72, "#c9793f"], [-0.05, 1.02, 0, 0.6, "#56637a"]]) { put(room, box(size, size, size, 0.06), color, boxX + dx, y, boxZ + dz); put(room, box(size * 0.6, 0.05, 0.02, 0.005), ICE, boxX + dx, y + 0.1, boxZ + dz + size / 2, false); }
     const field = new THREE.MeshBasicMaterial({ color: "#6fd0ff", transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide }), fieldLong = 6.4 + LOWER - CHAMFER;
     put(room, new THREE.PlaneGeometry(fieldLong, 2.2), field, 6.4 - fieldLong / 2, 1.1, fz1 - 0.06, false); put(room, box(fieldLong, 0.06, 0.1, 0.02), ICE, 6.4 - fieldLong / 2, 0.04, fz1 - 0.06, false);
     for (const x of [6.4 - fieldLong, 6.4]) { put(room, box(0.3, 2.5, 0.3, 0.08), "#39445a", x, 1.25, fz1 - 0.15); put(room, box(0.05, 2.1, 0.02, 0.005), ICE, x, 1.25, fz1 + 0.01, false); }
     gate("HANGAR", (plan.room.x + plan.room.w / 2 + plan.pantry.x - plan.pantry.w / 2) / 2, fz0 + 0.1, 4.6, 2.5);
 
-    // Target range: three floating targets on the left, the firing line on the right, a rack with training gear
+    // Power lab: three lanes with a dummy bot each, the big screen behind the bots and a rack with training gear. What moves is in powerLab().
     slab([[range.x - range.w / 2 + 0.2, fz0 + 0.2], [LOWER - 0.4, fz0 + 0.2], [LOWER - 0.4, fz1 - CHAMFER - 0.05], [LOWER - CHAMFER - 0.25, fz1 - 0.2], [range.x - range.w / 2 + 0.2, fz1 - 0.2]], 0, 0.02, 0.016, "#28324a");
-    const targetMap = picture(128, 128, (pen) => { for (const [r, c] of [[62, "#101a2c"], [56, "#8fdcff"], [46, "#13243f"], [36, "#8fdcff"], [27, "#13243f"], [17, "#ffb45e"], [7, "#ffffff"]]) { pen.fillStyle = c; pen.beginPath(); pen.arc(64, 64, r, 0, 7); pen.fill(); } });
-    range.targets.forEach(({ x, z }, i) => {
-      put(room, tube(0.28, 0.36, 0.16, 16), "#46536d", x, 0.08, z); put(room, tube(0.05, 0.05, 1, 8), "#8f9cb2", x, 0.6, z);
-      put(room, tube(0.56, 0.56, 0.08, 32), RIB, x - 0.05, 1.45, z).rotation.z = edge; put(room, new THREE.CircleGeometry(0.54, 40), new THREE.MeshBasicMaterial({ map: targetMap }), x + 0.01, 1.45, z, false).rotation.y = edge;
-      put(room, box(6.6, 0.012, 0.05, 0.004), i === 1 ? AMBER : ICE, 11.8, 0.03, z, false);
+    range.bots.forEach(({ x, z }, i) => {
+      const light = [ICE, AMBER, ICE][i];
+      for (const side of [-0.92, 0.92]) put(room, box(7.6, 0.012, 0.045, 0.004), light, 11.2, 0.03, z + side, false);
+      halo(x, z, 0.82, 0.07, light, 0.032); halo(13.6, z, 0.72, 0.07, light, 0.032); halo(13.6, z, 0.5, 0.03, light, 0.032);
+      for (let n = 0; n < 4; n++) for (const side of [-1, 1]) put(room, box(0.34, 0.012, 0.05, 0.004), light, 12.3 - n * 0.75, 0.032, z + side * 0.1, false).rotation.y = side * 0.7; // arrows to the bot
     });
-    put(room, box(0.09, 0.02, 6, 0.004), AMBER, 14.6, 0.03, range.z, false);
-    for (const [i, { x, z }] of range.spots.entries()) halo(x, z, 0.62, 0.06, i ? AMBER : ICE, 0.03);
-    const [rackX, rackZ, rackW, rackD] = range.solid[3];
+    const [screenX, screenZ] = range.screen;
+    for (const side of [-1.75, 1.75]) put(room, box(0.16, 2.4, 0.2, 0.04), "#39445a", screenX, 1.2, screenZ + side);
+    put(room, box(0.2, 2.34, 4.44, 0.06), RIB, screenX, 3.34, screenZ); put(room, box(0.24, 0.05, 4.3, 0.02), AMBER, screenX, 4.54, screenZ, false);
+    lab.build(room, range);
+    const [rackX, rackZ, rackW, rackD] = range.rack;
     put(room, box(rackW, 1.5, rackD, 0.05), "#2f3a50", rackX, 0.75, rackZ);
     for (let i = 0; i < 5; i++) { put(room, tube(0.17, 0.17, 0.05, 20), i % 2 ? AMBER : ICE, rackX - 0.32, 1.1, rackZ - 1 + i * 0.5, false).rotation.z = edge; put(room, box(0.06, 0.5, 0.12, 0.03), "#8f9cb2", rackX - 0.32, 0.52, rackZ - 1 + i * 0.5, false); }
-    gate("TARGET RANGE", 12.6, fz0 + 0.1, 3.8, 1.75);
+    gate("POWER LAB", 12.6, fz0 + 0.1, 3.8, 1.75);
     }
 
     // ---- PANTRY: one big room with all food and supplies. Everything on the back wall faces the room, shelves stand on the right,
@@ -1959,7 +2605,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
         if (!desk.path) { if (trip) { desk.trips.shift(); if (trip.text) say(desk, trip.text); } else if (life) desk.life = null; else desk.path = []; return; }
       }
       if (!desk.path.length) return;
-      let left = PACE * desk.pace * dt;
+      let left = PACE * desk.pace * (desk.rush || 1) * dt;
       while (left > 0 && desk.path.length) {
         const [next] = desk.path, dx = next.x - desk.at.x, dz = next.z - desk.at.z, far = Math.hypot(dx, dz);
         if (far > 0.05) turn(desk, Math.atan2(dx, dz), dt);
@@ -1968,7 +2614,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
         left -= go;
         if (go === far) desk.path.shift();
       }
-      desk.speed = 1; desk.stride += dt * PACE * desk.pace * ((Math.PI * 2) / 1.35); // two steps every 1.35 units, so feet do not slide
+      desk.speed = 1; desk.stride += dt * PACE * desk.pace * (desk.rush || 1) * ((Math.PI * 2) / 1.35); // two steps every 1.35 units, so feet do not slide
       return;
     }
     const faced = turn(desk, goal.face, dt);
@@ -2039,7 +2685,9 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
   }
   // A short walk for no big reason: a plant, a window, some water or a chat at somebody's desk
   function wander(desk) {
-    const kind = Math.random() < 0.4 ? desk.hobby : one(["plant", "window", "water", "chat", "snack", "snack", "gym", "karaoke", "golf", "dart"]);
+    const kind = Math.random() < 0.4 ? desk.hobby : one(["plant", "window", "water", "chat", "snack", "snack", "gym", "karaoke", "golf", "dart", "dart", "dart", "dart"]);
+    if (kind === "dart") { lab.join(desk); return; }
+    if (kind === "golf" && crisis) return; // the jet needs its place
     if (kind === "snack") { getSnack(desk); return; }
     if (kind === "chat") {
       const friend = one([...desks.values()].filter((d) => d !== desk && !out(d) && !d.meet));
@@ -2057,7 +2705,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       return;
     }
     const pickRoom = one(["pantry", "snack", "gym", "karaoke", "golf", "dart"]);
-    if (pickRoom === "pantry") {
+    if (pickRoom === "dart") lab.join(you);
+    else if (pickRoom === "pantry") {
       you.life = { kind: "pantry", steps: [{ ...spots.counter[3], stay: 10 + Math.random() * 10 }], i: 0, from: performance.now(), crew: ["boss"] };
     } else {
       you.life = { kind: pickRoom, steps: [{ ...one(spots[pickRoom]), stay: 8 + Math.random() * 10 }], i: 0, from: performance.now(), crew: ["boss"] };
@@ -2155,6 +2804,153 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     score.map.needsUpdate = true;
   }
 
+  // ---- The emergency call: the alarm goes, the free heroes meet at the table, run to the jet and fly out.
+  // The mission itself is shown by the page (onMission). Then they fly home. Real work takes a hero out at once.
+  const CREW = 6, LIFT = 1.7, OUT = 6.4, AWAY = 22, HOME = 6, OWN = { clarkkent: "I'll fly ahead!", dianaprince: "My lasso is ready!", barryallen: "I'm already there!", arthurcurry: "The sea will help us!", brucewayne: "I have the plan!" }, REPLY = ["On my way!", "Ready!", "Let's go!", "Jom!", "I'm in!"], WON = ["We did it!", "Mission complete!", "Good job, team!", "Everybody is safe!", "Settle, bos!"];
+  const DAY = { sun: new THREE.Color("#f3f0ff"), sky: new THREE.Color("#e6eeff"), wire: new THREE.Color("#a9e6ff"), ball: new THREE.Color("#3f9fe0"), alarm: new THREE.Color("#ff3a2c") };
+  const crewOf = () => crisis.crew.map((id) => desks.get(id)).filter(Boolean);
+  function show(desk, aboard) { // 0: stands in the room, 1: in the jet
+    desk.aboard = aboard;
+    desk.body.g.visible = aboard < 1; desk.label.hidden = aboard >= 1;
+    desk.body.g.scale.setScalar(Math.max(0.01, 1 - aboard));
+    if (aboard >= 1) { desk.bubble.hidden = true; desk.bubbleUntil = 0; desk.mood.visible = desk.talk.visible = desk.cue.visible = false; }
+    else dirty = true;
+  }
+  function phase(name) {
+    Object.assign(crisis, { phase: name, t: 0, said: 0 });
+    const level = crisis.team.reduce((sum, c) => sum + c.level, 0) / crisis.team.length;
+    onEmergency(name, { call: crisis.call, crew: crisis.team, level, stars: starsOf(level) }); // training pays off: a better team gets more stars
+  }
+  function look(name, zoom) { // the picture follows, until the user moves it
+    if (!crisis.follow || selectedId) return;
+    const { pos, target } = crisis.view, c = roomCenters[name], to = c ? new THREE.Vector3(c.x, c.y, c.z) : target;
+    startGlide({ toPos: to.clone().add(pos.clone().sub(target)), toTarget: to, toZoom: c ? zoom : crisis.view.zoom });
+  }
+  function startEmergency(call, follow) {
+    if (crisis || !jet || !desks.size) return 0;
+    const all = [...desks.values()], hero = (d) => ({ undefined: 2, brucewayne: 0 })[heroOf(d.name)?.id] ?? 1; // BruceWayne makes the plan
+    const paper = (d) => all.some((o) => o.trips.some((trip) => trip.toId === d.id && !trip.given)); // somebody brings a real result
+    const crew = all.filter((d) => d.state === "free" && !d.trips.length && !d.meet && !d.report && !paper(d) && !(d.life?.kind === "toilet" && settled(d))).sort((a, b) => hero(a) - hero(b)).slice(0, CREW);
+    if (!crew.length) return 0;
+    if (you) you.trips.length = 0; // the look at the staff can wait
+    crisis = { call, crew: crew.map((d) => d.id), team: crew.map((d) => ({ id: d.id, name: d.name, color: d.color, hero: heroOf(d.name), level: lab.level(d) })), lives: new Map(), said: 0,
+      follow: follow && !calm.matches, view: { pos: camera.position.clone(), target: controls.target.clone(), zoom: camera.zoom } };
+    if (!calm.matches) {
+      const { x, z, rx, rz } = meets.find((_, n) => !all.some((d) => d.meet?.table === n)) || meets[0];
+      crew.forEach((d, i) => {
+        const a = 0.5 + (i / crew.length) * Math.PI * 2, side = i % 2 ? 2.5 : 1.65, row = -0.4 - Math.floor(i / 2) * 0.85;
+        const table = stop({ x: x + Math.cos(a) * rx, z: z + Math.sin(a) * rz }, { x, z }), door = stop(nearJet(jet, side, row), nearJet(jet, 0, row)); // on the side that you see
+        d.life = { kind: "alert", steps: [{ ...table, stay: Infinity }, { ...door, stay: Infinity }], i: 0, from: performance.now() + 900 + i * 260, crew: crisis.crew, match: null };
+        d.rush = heroOf(d.name)?.id === "barryallen" ? 4.2 : heroOf(d.name)?.id === "clarkkent" ? 2.4 : 1.9; d.body.air = 0; crisis.lives.set(d.id, d.life);
+      });
+    }
+    const pen = alarmSign.call.material.map.image.getContext("2d");
+    pen.clearRect(0, 0, 640, 256); pen.fillStyle = "rgba(120,10,10,.82)"; pen.strokeStyle = "#ff6a5c"; pen.lineWidth = 8; pen.beginPath(); pen.roundRect(8, 8, 624, 240, 26); pen.fill(); pen.stroke();
+    pen.fillStyle = "#ffd479"; pen.beginPath(); pen.moveTo(94, 52); pen.lineTo(158, 170); pen.lineTo(30, 170); pen.closePath(); pen.fill();
+    pen.fillStyle = "#4a0808"; pen.font = "900 84px 'Segoe UI', sans-serif"; pen.textAlign = "center"; pen.fillText("!", 94, 160);
+    pen.fillStyle = "#fff"; pen.textAlign = "left"; pen.font = "800 74px Bahnschrift, 'Segoe UI', sans-serif"; pen.fillText("EMERGENCY", 176, 116, 436);
+    pen.fillStyle = "#ffd9d2"; pen.font = "700 46px Bahnschrift, 'Segoe UI', sans-serif"; pen.fillText(call.kind, 178, 182, 430);
+    alarmSign.call.material.map.needsUpdate = true;
+    phase("alarm"); look("hall", 2.1);
+    return crew.length;
+  }
+  function endEmergency() {
+    for (const d of crewOf()) { show(d, 0); if (d.life === crisis.lives.get(d.id)) d.life = null; d.rush = 1; }
+    const { follow, view } = crisis;
+    crisis = null;
+    jet.g.position.set(jet.x, 0, jet.z); jet.g.rotation.set(0, JET.yaw, 0); jet.g.visible = true; jet.fire.visible = false;
+    alarmSign.call.visible = alarmSign.trouble.visible = false;
+    alarmLight(0, Infinity);
+    if (follow && !selectedId && !stopped) startGlide({ toPos: view.pos, toTarget: view.target, toZoom: view.zoom });
+    dirty = true;
+    onEmergency("off", {});
+  }
+  // The lamps and the planet turn red and back, slowly: no flashing
+  function alarmLight(t, dt) {
+    const want = !crisis ? 0 : ["alarm", "brief", "run"].includes(crisis.phase) ? 1 : crisis.phase === "launch" ? 0.4 : 0;
+    redness += Math.sign(want - redness) * Math.min(Math.abs(want - redness), dt * 0.9);
+    const pulse = redness * (t ? 0.62 + 0.38 * Math.sin(t * 2.6) : 0.6);
+    sun.color.lerpColors(DAY.sun, DAY.alarm, pulse * 0.8); sky.color.lerpColors(DAY.sky, DAY.alarm, pulse * 0.62);
+    globe.children.forEach((part) => { if (part.material === alarmSign.wire) part.material.color.lerpColors(DAY.wire, DAY.alarm, redness); });
+    alarmSign.call.visible = alarmSign.trouble.visible = redness > 0.05 && Boolean(crisis);
+    alarmSign.call.material.opacity = Math.min(1, redness * 1.4); alarmSign.trouble.scale.setScalar(1 + (t ? Math.sin(t * 5) * 0.35 : 0));
+    dirty = true;
+  }
+  const curve = (points) => new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(jet.x + x, y, jet.z + z)));
+  function flyJet(leaving, time) {
+    const { g, fire } = jet, whole = leaving ? OUT : HOME, high = 3.1, s = Math.sin;
+    fire.visible = true; fire.scale.z = 0.75 + s(time * 31) * 0.1 + (leaving ? ramp(time, LIFT, LIFT + 1) * 1.1 : 0.5 * (1 - ramp(time, 2, whole - LIFT)));
+    const up = leaving ? ramp(time, 0.5, LIFT) : 1 - ramp(time, whole - LIFT, whole - 0.1);
+    if (leaving ? time < LIFT : time > whole - LIFT) { g.position.set(jet.x, high * up, jet.z); g.rotation.set(0, JET.yaw, s(time * 5) * 0.025 * up); fire.scale.z *= 0.55; return; }
+    const k = leaving ? ((time - LIFT) / (OUT - LIFT)) ** 2 : 1 - (1 - time / (whole - LIFT)) ** 2;
+    crisis.out ??= curve([[0, high, 0], [-7, 4.2, 7.1], [-19, 8, 18.5], [-46, 16, 32]]); crisis.back ??= curve([[-52, 21, -20], [-24, 12, -17], [-5.5, 6, -10], [0, high, 0]]);
+    const way = leaving ? crisis.out : crisis.back, dir = way.getTangent(Math.min(1, k)), land = leaving ? 1 : 1 - ramp(k, 0.8, 1);
+    way.getPoint(Math.min(1, k), g.position);
+    const yaw = Math.atan2(dir.x, dir.z), bank = leaving ? ramp(k, 0.02, 0.4) * 0.5 : (1 - ramp(k, 0.55, 0.95)) * 0.4;
+    g.rotation.set(-Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) * land * 0.8, JET.yaw + (yaw - JET.yaw) * (leaving ? ramp(k, 0, 0.15) : land), bank);
+  }
+  function heroPose(desk, t, p) {
+    const { body } = desk, { head } = body, s = Math.sin, at = crisis?.phase;
+    if (body.flies) { body.air = Math.max(0, body.air - 0.1); body.g.position.y = 0.34 + 1.75 * body.air + s(p * 1.8) * 0.07; } // floats
+    if (at === "done") { arms(body, -2.9 + s(p * 7) * 0.12, -0.2, -2.9 - s(p * 7) * 0.12, -0.2, 0.3); body.g.position.y = body.flies ? 0.5 + s(p * 2.4) * 0.14 : Math.abs(s(p * 5.5)) * 0.16; head.rotation.x = -0.15; return; } // cheers
+    if (at === "brief" && crisis.crew[0] === desk.id) { arms(body, 0.3, -1.5, -1.25 + s(p * 3) * 0.12, -0.15, 0.5); body.body.rotation.x = 0.08; head.rotation.y = s(p * 1.6) * 0.45; return; } // gives the orders
+    arms(body, 0.32, -1.55, 0.32, -1.55, 0.62); head.rotation.set(0.04, s(p * 0.9) * 0.2, 0); // hands on the hips
+  }
+  function runEmergency(t, dt) {
+    const c = crisis; c.t += dt;
+    if (calm.matches) { // no movement: only the messages and one picture
+      if (c.phase === "alarm" ? c.t > 5 : c.phase === "mission" ? c.t > 7 : c.t > 5) { if (c.phase === "alarm") { phase("mission"); onMission(0.6, 0); } else if (c.phase === "mission") phase("done"); else endEmergency(); }
+      return;
+    }
+    // Someone who got real work comes back over the teleport bay
+    for (const d of crewOf()) if (d.life !== c.lives.get(d.id)) {
+      c.crew = c.crew.filter((id) => id !== d.id); d.rush = 1;
+      if (d.aboard > 0) {
+        if (["launch", "mission", "back"].includes(c.phase)) { const pad = spots.karaoke[c.crew.length % spots.karaoke.length]; Object.assign(d, { at: { x: pad.x, z: pad.z }, face: pad.face, stand: 1, path: null }); }
+        show(d, 0); if (d.state !== "asking") say(d, "Real work first!", 3500);
+      }
+    }
+    const crew = crewOf(), there = crew.every(settled), flying = ["launch", "mission", "back"].includes(c.phase);
+    if (!crew.length && !flying) { endEmergency(); return; }
+    for (const d of crew) if (flying) show(d, 1);
+    if (c.phase === "alarm") {
+      if (!c.said) { c.said = 1; crew.slice(0, 2).forEach((d, i) => say(d, i ? "What happened?" : "Emergency call!", 2600)); }
+      if (c.t > 3.2 && (there || c.t > 16)) phase("brief");
+    } else if (c.phase === "brief") {
+      if (!c.said) { c.said = 1; say(crew[0], c.call.order, 4200); }
+      if (c.said === 1 && c.t > 2.2) { c.said = 2; crew.slice(1).forEach((d, i) => say(d, OWN[heroOf(d.name)?.id] || REPLY[i % REPLY.length], 2600)); }
+      if (c.t > 4.6) {
+        for (const d of [...desks.values(), you]) if (d.life?.kind === "golf") d.life = null; // away from the jet
+        crew.forEach((d) => { d.life.i = 1; d.act = 0; });
+        phase("run"); look("hangar", 1.9);
+      }
+    } else if (c.phase === "run") {
+      const late = c.t > 20;
+      for (const d of crew) if ((settled(d) && d.act > 0.25) || late || d.aboard > 0) show(d, late ? 1 : Math.min(1, (d.aboard || 0) + dt * 2.2));
+      if (crew.every((d) => d.aboard >= 1)) phase("launch");
+    } else if (c.phase === "launch") {
+      flyJet(true, Math.min(OUT, c.t));
+      if (!c.said && c.t > LIFT + 0.9) { c.said = 1; look(); }
+      if (c.t >= OUT) { jet.g.visible = false; phase("mission"); }
+    } else if (c.phase === "mission") {
+      onMission(Math.min(1, c.t / AWAY), dt);
+      if (c.t > AWAY || !crew.length) { jet.g.visible = true; flyJet(false, 0); phase("back"); }
+    } else if (c.phase === "back") {
+      flyJet(false, Math.min(HOME, c.t));
+      if (!c.said && c.t > HOME - 2.6) { c.said = 1; look("hangar", 1.9); }
+      if (c.t >= HOME) {
+        jet.g.position.set(jet.x, 0, jet.z); jet.g.rotation.set(0, JET.yaw, 0); jet.fire.visible = false;
+        for (const d of crew) { const { x, z } = d.life.steps[1]; Object.assign(d, { at: { x, z }, face: Math.PI / 4, goal: d.life.steps[1], path: null, stand: 1 }); d.life.steps[1].face = Math.PI / 4; }
+        phase("done");
+        if (!crew.length) endEmergency();
+      }
+    } else { // done: out of the jet, one after the other
+      crew.forEach((d, i) => { show(d, 1 - Math.min(1, Math.max(0, (c.t - i * 0.3) * 2))); });
+      if (!c.said && c.t > 1.6) { c.said = 1; crew.slice(0, 3).forEach((d, i) => say(d, WON[(i + Math.floor(t)) % WON.length], 3200)); }
+      if (c.t > 6) endEmergency();
+    }
+  }
+
   function life(dt) {
     const now = performance.now(), all = [...desks.values()], crowd = [...all, you];
     for (const d of all) {
@@ -2181,7 +2977,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       return false;
     });
     drawScore();
-    if (due("round") && (you.trips.length || round())) done("round");
+    if (due("round") && you.life?.lab?.by !== "user" && (you.trips.length || round())) done("round");
     if (due("toilet")) {
       const crew = pick(1), busy = all.filter((d) => d.life?.kind === "toilet").map((d) => d.life.steps[0].place), [free] = shuffled(spots.stalls.filter((p) => !busy.includes(p)));
       if (crew.length && free) { send(crew, "toilet", () => [{ ...free, place: free, stay: 9 + Math.random() * 12 }, { ...spots.sink, stay: 4 }]); done("toilet"); }
@@ -2221,7 +3017,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
         }
       }
     }
-    if (now > nextBoss) { nextBoss = now + 25000 + Math.random() * 45000; if (idleBoss()) bossJoins(); }
+    if (now > nextBoss) { nextBoss = now + 25000 + Math.random() * 45000; if (idleBoss() && !crisis) bossJoins(); }
     // A cubicle door opens inwards for someone who comes or goes, and closes behind whoever is in
     for (const s of stalls) {
       const here = all.filter((d) => Math.abs(d.at.x - s.x) < 0.5 && d.at.z < s.z + 2.1), taken = here.some((d) => settled(d) && d.life.kind === "toilet" && d.life.i === 0), want = here.length && !taken ? 1 : 0;
@@ -2303,7 +3099,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
   // What someone does with the hands at a free-time place
   function leisure(desk, t, p) {
     const { body, life } = desk, { left, right, head } = body, s = Math.sin, { kind } = life;
-    if (kind === "toilet" && life.i === 0) { arms(body, -0.72, -1.25, -0.72 + s(p * 3) * 0.05, -1.25, -0.2); desk.gadget.visible = true; head.rotation.x = 0.3; }
+    if (kind === "alert") heroPose(desk, t, p);
+    else if (kind === "toilet" && life.i === 0) { arms(body, -0.72, -1.25, -0.72 + s(p * 3) * 0.05, -1.25, -0.2); desk.gadget.visible = true; head.rotation.x = 0.3; }
     else if (kind === "toilet") { arms(body, -0.85 + s(p * 9) * 0.1, -0.45, -0.85 - s(p * 9) * 0.1, -0.45, -0.28); head.rotation.x = 0.22; }
     else if (kind === "pantry" && life.i === 0) { arms(body, -0.6, -0.6, -1.15 + s(p * 3) * 0.15, -0.4, 0.05); head.rotation.x = 0.12; }
     else if (kind === "pantry") {
@@ -2359,9 +3156,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       // Repairing the ship: one hand holds the panel, the other turns a tool
       arms(body, -1.25, -0.35, -1.2 + s(p * 5) * 0.12, -0.7 + s(p * 5) * 0.2, 0.12); body.body.rotation.x = 0.14; head.rotation.set(0.12, s(p * 0.6) * 0.12, 0);
     } else if (kind === "dart") {
-      // Throwing: a snap of the arm every few seconds
-      const throwing = ramp(p % 4, 0.3, 0.6) * (1 - ramp(p % 4, 0.9, 1.4));
-      arms(body, -0.6, -0.9, mix(-0.5, -1.9, throwing), mix(-1.2, -0.1, throwing), 0.1); body.body.rotation.x = 0.12; head.rotation.x = 0.1;
+      arms(body, -0.85, -1.7, -0.95, -1.65, 0); // ready to fight; lab.frame() does the rest
     } else if (kind === "snack" && life.i === 0) {
       // Looking along the shelves and taking something
       arms(body, -0.35, -0.7, -0.95 + s(p * 2.2) * 0.2, -0.55 + s(p * 2.2) * 0.15, 0.06);
@@ -2401,7 +3196,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     const { left, right, head } = body, trip = desk.trips[0], away = desk.stand > 0 || goal !== desk.seat;
     let reach = 0, lift = 0;
     const swing = desk.speed ? s(desk.stride) * STRIDE : 0;
-    body.g.position.set(desk.at.x, 0, desk.at.z); body.g.rotation.y = desk.face;
+    body.g.position.set(desk.at.x, 0, desk.at.z); body.g.rotation.x = 0; body.g.rotation.y = desk.face; if (body.bolts) body.bolts.visible = false;
     body.body.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
     legsTo(body, desk.stand, swing);
     const atSeat = Math.hypot(desk.at.x - desk.seat.x, desk.at.z - desk.seat.z) < 0.02, funny = !away && state === "free" && t ? desk.idle : null;
@@ -2419,6 +3214,10 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       else if (desk.speed) arms(body, swing * 0.67, -0.22, -swing * 0.67, -0.22, -0.06);
       else arms(body, -0.05, -0.2, -0.05, -0.2, -0.06);
       if (desk.speed) body.body.rotation.x = 0.06;
+      if (desk.speed && desk.rush > 1) { arms(body, swing * 1.9, -1.35, -swing * 1.9, -1.35, 0); body.body.rotation.x = 0.2; // runs
+        if (body.flies) { legsTo(body, 1); arms(body, -0.1, -0.15, -2.95, -0.05, 0.05); body.body.rotation.x = 0; body.air = Math.min(1, body.air + 0.07); body.g.position.y = 0.34 + 1.75 * body.air + s(p * 3) * 0.05; body.g.rotation.x = 1.02; head.rotation.x = -0.7; }
+        if (body.bolts) { body.bolts.visible = true; body.bolts.scale.set(s(t * 47) > 0 ? 1 : -1, 0.9 + s(t * 61) * 0.12, 0.85 + s(t * 53) * 0.2); }
+      }
       if (settled(desk)) leisure(desk, t, p);
       if (desk.report && goal === desk.report && !desk.speed) { // pressing the boss for an answer: hops and waves, then points and leans in
         if (p % 6 < 4) {
@@ -2674,7 +3473,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     dirty = true;
     renderer.render(scene, camera); // A new size clears the picture.
   }
-  controls.addEventListener("start", () => { if (glide?.clearSaved) savedView = null; glide = null; });
+  controls.addEventListener("start", () => { if (crisis) crisis.follow = false; if (glide?.clearSaved) savedView = null; glide = null; });
   controls.addEventListener("change", () => { dirty = true; });
   const watch = new ResizeObserver(resize);
   watch.observe(stage);
@@ -2711,7 +3510,9 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     }
     controls.update();
     for (const desk of desks.values()) pose(desk, t);
-    if (you) poseYou(t);
+    if (you) { poseYou(t); lab.frame(t, dt); }
+    if (crisis) runEmergency(t, dt);
+    if (redness || crisis) alarmLight(t, dt);
     if (globe && t) globe.rotation.y = t * 0.25;
     flights = flights.filter((f) => {
       const k = Math.min(1, (now - f.start) / f.time);
@@ -2729,7 +3530,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     }
     for (const desk of you ? [...desks.values(), you] : []) { // names stay with their people
       const { x, y, z } = desk.top;
-      desk.top.set(desk.at.x, 2.45 + RISE * desk.stand, desk.at.z);
+      const { dash } = desk; // the way to the bot and back
+      desk.top.set(desk.at.x + (dash?.x || 0), 2.45 + RISE * desk.stand + (dash ? dash.y : desk.body.flies ? desk.body.g.position.y * 0.65 : 0), desk.at.z + (dash?.z || 0));
       const moved = x !== desk.top.x || y !== desk.top.y || z !== desk.top.z;
       const isSelected = desk.id && desk.id === selectedId && !card.hidden;
       if (dirty || moved || (isSelected && cardDirty)) {
@@ -2767,12 +3569,12 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     mouse.set(((event.clientX - area.left) / area.width) * 2 - 1, 1 - ((event.clientY - area.top) / area.height) * 2);
     ray.setFromCamera(mouse, camera);
     if (taskWall && ray.intersectObject(taskWall, false).length) return taskWall;
-    return ray.intersectObjects([...desks.values()].flatMap((d) => [d.personTarget, d.target]))[0]?.object.userData.id;
+    return ray.intersectObjects([...desks.values()].flatMap((d) => [d.personTarget, d.target]).concat(lab.targets()))[0]?.object.userData.id;
   };
   let down = null;
   canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
   canvas.addEventListener("pointerup", (e) => {
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) { const id = hit(e); if (id === taskWall && id) window.dispatchEvent(new Event("office:board")); else if (id) onPick(id); }
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) { const id = hit(e); if (id === taskWall && id) window.dispatchEvent(new Event("office:board")); else if (id === LAB) window.dispatchEvent(new Event("office:lab")); else if (id) onPick(id); }
     down = null;
   });
   canvas.addEventListener("pointermove", (e) => { if (!e.buttons) canvas.style.cursor = hit(e) ? "pointer" : "grab"; });
@@ -2802,6 +3604,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
   const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.46), paint("#ffffff", 0.2));
   function say(desk, text, time = 9000) { desk.bubble.textContent = text; desk.bubble.hidden = false; desk.bubbleUntil = performance.now() + time; dirty = true; }
 
+  const lab = powerLab({ labels, say, settled, arms, place, read, write, calm, expects, crowd: () => (you ? [...desks.values(), you] : []), spots: () => spots.dart, crisis: () => Boolean(crisis) });
+
   return {
     // agents: [{ id, name, state, status, fresh, doing }]. doing: what the agent tells the boss. meetings: a list of agent ids for each discussion.
     update(agents, leadId, selected, meetings = []) {
@@ -2810,6 +3614,8 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       selectedId = selected && desks.has(selected) ? selected : null;
       for (const agent of agents) {
         const desk = desks.get(agent.id);
+        if (agent.state === "working") desk.worked ||= performance.now();
+        else if (desk.worked && agent.state !== "meeting" && agent.state !== "asking") { if (agent.state === "free" && performance.now() - desk.worked > 10000) lab.worked(desk); desk.worked = 0; } // real work gives points too
         desk.state = agent.state; desk.doing = agent.doing; desk.baseStatus = agent.status;
         const pastime = agent.state === "free" && !agent.fresh && !calm.matches && LEISURE[desk.life?.kind || desk.idle];
         desk.status.textContent = pastime ? `${agent.status}, ${pastime}` : agent.status;
@@ -2872,6 +3678,7 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     dispose() {
       if (stopped) return;
       stopped = true;
+      if (crisis) endEmergency();
       cancelAnimationFrame(handle); watch.disconnect(); window.removeEventListener("office:focus-room", onFocusRoom); controls.dispose(); free(scene); free(paper); free(sheet); sun.dispose(); renderer.dispose(); renderer.forceContextLoss(); stage.replaceChildren();
     },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
@@ -2879,6 +3686,18 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     leisure: () => [...desks.values()].map((d) => ({ id: d.id, state: d.state, kind: d.life?.kind || null, step: d.life?.i ?? null, there: settled(d), idle: d.idle, meet: Boolean(d.meet) })),
     boss: () => you && { ...you.at, stand: you.stand, trips: you.trips.length, home: you.goal === you.seat, doing: you.life?.kind || null },
     snooker: () => ({ match: matches.filter((m) => m.kind === "snooker").map((m) => ({ names: m.names, score: m.score, turn: m.turn, phase: m.phase, over: m.over }))[0] || null, wins }),
+    // The power lab: who trains, against which bots and with which attack
+    training: () => lab.now(),
+    train: (ids, seconds) => lab.train(ids, seconds),
+    stopTraining: (id) => lab.stop(id),
+    setBots: (mode) => lab.mode(mode),
+    pickAttack: (id, n) => lab.pick(id, n),
+    showLab() { // moves the picture to the lab, in the middle of the free part of the window
+      const offset = camera.position.clone().sub(controls.target), ins = insets(), wide = Math.max(240, size.w - ins.left - ins.right), whole = camera.right - camera.left;
+      const toZoom = Math.max(1, Math.min(2.6, (whole / 15.5) * (wide / size.w))), low = Math.max(0, ins.bottom - ins.top) / 2, perPx = whole / (size.w * toZoom), { x, z } = roomCenters.range;
+      const right = new THREE.Vector3().crossVectors(offset.clone().negate(), UP).normalize(), toTarget = new THREE.Vector3(x - 1.3, 1.3, z).addScaledVector(right, ((ins.right - ins.left) / 2) * perPx).addScaledVector(UP.clone().applyQuaternion(camera.quaternion), -low * perPx); // on a phone the panel is below
+      startGlide({ toPos: toTarget.clone().add(offset), toTarget, toZoom });
+    },
     focusRoom(name, zoom = 2.6) {
       const c = roomCenters[name];
       if (!c) return false;
@@ -2888,5 +3707,9 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
       return true;
     },
     rooms: () => ({ ...roomCenters }),
+    // An emergency call for the heroes. call: { kind, order }. Gives back their number, 0 when nobody is free or a call is running.
+    emergency: (call, follow = true) => startEmergency(call, follow),
+    stopEmergency: () => { if (crisis) endEmergency(); },
+    crisis: () => crisis && { phase: crisis.phase, t: crisis.t, crew: [...crisis.crew], aboard: crisis.crew.map((id) => desks.get(id)?.aboard || 0), jet: jet.g.position.toArray(), follow: crisis.follow },
   };
 }

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 const KEY = "k".repeat(43), MCP = 24318, PORT = 24317;
-const data = mkdtempSync(join(tmpdir(), "office-test-")), quotaFile = join(data, "quota.json");
+const data = mkdtempSync(join(tmpdir(), "office-test-")), quotaFile = join(data, "quota.json"), feedFile = join(data, "office-limits.json");
 const tasks = new Map();
 let hold = null, holdNext = false, seenRefs = new Set(), broken = new Set();
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -65,7 +65,7 @@ const raw = (path, body, headers = {}) => new Promise((resolve, reject) => {
 });
 const fresh = async () => { await new Promise((r) => setTimeout(r, 3100)); return (await call("/api/state")).json(); };
 const startOffice = () => new Promise((resolve) => {
-  office = spawn(process.execPath, [join(import.meta.dirname, "../server.mjs")], { env: { ...process.env, APPDATA: data, OFFICE_PORT: PORT, OFFICE_DATA_DIR: data, OFFICE_CODEX_DIR: join(data, "codex"), OFFICE_TRACE_FILE: join(data, "trace.ndjson"), OFFICE_STARTED_FILE: join(data, "started"), OFFICE_TEST_MCP_PORT: MCP, OFFICE_QUOTA_FILE: quotaFile } });
+  office = spawn(process.execPath, [join(import.meta.dirname, "../server.mjs")], { env: { ...process.env, APPDATA: data, OFFICE_PORT: PORT, OFFICE_DATA_DIR: data, OFFICE_CODEX_DIR: join(data, "codex"), OFFICE_TRACE_FILE: join(data, "trace.ndjson"), OFFICE_STARTED_FILE: join(data, "started"), OFFICE_TEST_MCP_PORT: MCP, OFFICE_QUOTA_FILE: quotaFile, OFFICE_FEED_FILE: feedFile } });
   office.stdout.once("data", resolve);
 });
 const stopOffice = () => new Promise((resolve) => { office.once("exit", resolve); office.kill(); });
@@ -92,6 +92,20 @@ test("quota and credits come only from a valid reading", async () => {
   assert.deepEqual(await quota("\uFEFF" + JSON.stringify({ readAt, accounts: [{ provider: "claude", providerAccountId: "secret-id", windows: [good, ...bad] }, { windows: [good] }, null], credits: { balance: -1, readAt } })),
     { readAt: at, accounts: [{ provider: "claude", windows: [{ window: "5 hours", models: "Gemini Models", left: 0, resetsAt: Date.parse(resetsAt) }] }], credits: null });
   assert.deepEqual((await quota({ credits: { balance: 0.25, readAt } })).credits, { balance: 0.25, readAt: at });
+  rmSync(quotaFile);
+});
+test("the shared limits file counts from the time it was written", async () => {
+  const quota = async () => (await call("/api/state")).json().quota, resetsAt = "2030-01-01T00:00:00.000Z";
+  writeFileSync(quotaFile, JSON.stringify({ readAt: new Date(Date.now() - 9e6).toISOString(), accounts: [] }));
+  writeFileSync(feedFile, JSON.stringify({ accounts: [{ provider: "claude", windows: [{ window: "weekly", percentLeft: 33, resetsAt }] }], credits: { balance: 10 } }));
+  const first = await quota();
+  assert.ok(Math.abs(first.readAt - Date.now()) < 5000);
+  assert.deepEqual(first.accounts, [{ provider: "claude", windows: [{ window: "weekly", models: "", left: 33, resetsAt: Date.parse(resetsAt) }] }]);
+  assert.deepEqual(first.credits, { balance: 10, readAt: first.readAt });
+  writeFileSync(feedFile, '{ "accounts": [');
+  assert.deepEqual(await quota(), first, "half a file keeps the last reading and its time");
+  rmSync(feedFile);
+  assert.deepEqual((await quota()).accounts, [], "without the file the office uses quota.json again");
   rmSync(quotaFile);
 });
 test("the demo lead hands a message to an agent", async () => {
