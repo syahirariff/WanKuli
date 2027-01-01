@@ -279,6 +279,19 @@ function signFace() {
   return materials.get("sign");
 }
 
+// The wall of heroes: public/heroes.jpg holds six posters, three in a row. Poster "n" counts from the top left.
+const POSTER = { wide: 2.7, high: 2.7 / 0.669, gap: 0.45 };
+function posterFace(n) {
+  if (!materials.has("heroes")) {
+    const map = new THREE.TextureLoader().load("/heroes.jpg");
+    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    materials.set("heroes", new THREE.MeshBasicMaterial({ map }));
+  }
+  const face = new THREE.PlaneGeometry(POSTER.wide, POSTER.high), uv = face.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ((n % 3) + uv.getX(i)) / 3, (1 - Math.floor(n / 3) + uv.getY(i)) / 2);
+  return [face, materials.get("heroes")];
+}
+
 // The H.A.I COFFEE bottle: rounded square, black cap, round pink label. The label faces +z.
 const FLAVOURS = {
   latte: { color: "#dc9a35", words: ["ROASTED", "LATTE"] },
@@ -907,7 +920,7 @@ function chair(parent, color) {
 // ---- BruceWayne's place: the Batcave computer. Only he has it. He sits with his back to the room, in front of a wall of screens.
 // Local directions: +z goes from the chair to the screens, +x is the left side for whoever looks at the screens.
 // BAT.deck: how high the chair stands. The floor goes up to it over a round grated plate and two steps.
-const BAT = { far: 6.05, deck: 0.24, step: 0.13, disc: 0.07, wood: 0.035, plate: -2.15 };
+const BAT = { far: 6.05, deck: 0.24, step: 0.13, disc: 0.07, plate: -2.15 };
 const isBat = (agent) => Boolean(agent) && heroOf(agent.name)?.id === "brucewayne";
 // How high the floor is under someone who walks or sits there
 export function batFloor(seat, { x, z }) {
@@ -968,15 +981,6 @@ function batDesk(g, screen, logo, lamp) {
   const bar = (parent, a, b, r, color, n = 8) => { const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), m = put(parent, tube(r, r, Math.round(from.distanceTo(to) * 1000) / 1000, n), color); m.position.copy(from).add(to).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(UP, to.sub(from).normalize()); return m; };
   const flat = (parent, geometry, map, x, y, z) => { const m = put(parent, geometry, new THREE.MeshLambertMaterial({ map }), x, y, z, false); m.rotation.x = -Math.PI / 2; return m; };
   const floor = group(g, 0, -BAT.deck, 0); // things that stand on the floor, next to the deck
-
-  // The red-brown wooden floor under everything
-  const edge = [[2.5, 1.95], [2.5, -0.85], [1.62, -1.85], [1.5, -3.42], [-1.5, -3.42], [-1.62, -1.85], [-2.5, -0.85], [-2.5, 1.95]], wood = new THREE.Shape(edge.map(([x, z]) => new THREE.Vector2(x, -z)));
-  put(floor, new THREE.ExtrudeGeometry(wood, { depth: BAT.wood, bevelEnabled: false }), "#4a1f14", 0, 0.008, 0, false).rotation.x = -Math.PI / 2;
-  const planks = picture(512, 512, (pen) => {
-    for (let i = 0; i < 8; i++) { pen.fillStyle = ["#6d3120", "#7a3826", "#62291a", "#74341f"][i % 4]; pen.fillRect(i * 64, 0, 64, 512); pen.fillStyle = "rgba(20,6,2,0.55)"; pen.fillRect(i * 64, 0, 3, 512); pen.fillRect(i * 64, (i * 197) % 512, 64, 3); }
-    pen.strokeStyle = "rgba(30,10,4,0.3)"; for (let i = 0; i < 90; i++) { const x = (i * 83) % 512; pen.beginPath(); pen.moveTo(x, (i * 131) % 512); pen.bezierCurveTo(x + 5, ((i * 131) % 512) + 40, x - 4, ((i * 131) % 512) + 80, x + 2, ((i * 131) % 512) + 130); pen.stroke(); }
-  }); planks.wrapS = planks.wrapT = THREE.RepeatWrapping; planks.repeat.set(0.4, 0.4);
-  flat(floor, new THREE.ShapeGeometry(wood), planks, 0, 0.01 + BAT.wood, 0);
 
   // The round plate: a grated disc, with rings of curved grilles around it
   const grille = picture(1024, 1024, (pen, W) => { // seen from above; the middle of the disc is the middle of the picture
@@ -2192,13 +2196,24 @@ export function createOffice(stage, { onPick, teamOf, teamColour, teamOrder, saf
     halo(mid, hall.z, 3.2, 0.1, ICE); halo(mid, hall.z, 6.3, 0.12, AMBER); halo(mid, hall.z, hall.half - 0.5, 0.07, ICE);
     for (let i = 0; i < 8; i++) { const a = (i + 0.5) * (Math.PI / 4), g = group(room, mid, 0.018, hall.z); g.rotation.y = -a; put(g, box(3, 0.014, 0.06, 0.004), ICE, 4.75, 0, 0, false); }
     // The wall behind the rec deck, the training room and the wing
-    const far = wallAt((recWest + w / 2) / 2, north0, 0, w / 2 - recWest, 3.7), along = (x) => x - (recWest + w / 2) / 2;
+    const LOW = 3.7, heroes = wallAt((recWest + w / 2) / 2, north0, 0, w / 2 - recWest, LOW + POSTER.high + 1.5), far = { g: heroes.g, tall: LOW }, along = (x) => x - (recWest + w / 2) / 2;
     const wall = on(far, along(plan.games.snooker.x), 2.25);
     put(wall, box(3.7, 1.95, 0.1, 0.04), RIB, 0, 0, 0.06);
     score = new THREE.MeshBasicMaterial({ map: picture(512, 264, () => {}) });
     put(wall, new THREE.PlaneGeometry(3.52, 1.8), score, 0, 0, 0.12, false);
     const gymX = plan.fun.gym.x;
     windowAt(far, along(gymX), 2.25, 4.2, "nebula"); for (const x of [recWest + 0.2, (recWest + 7.2 + gymX - 3.5) / 2, gymX + 3.95, w / 2 - 0.2]) rib(far, along(x));
+    // Above it, the wall of heroes: six banners on rods, with their name in lights
+    put(far.g, box(w / 2 - recWest, 0.14, 0.14, 0.04), RIB, 0, LOW, 0.06, false); put(far.g, box(w / 2 - recWest, 0.05, 0.05, 0.01), ICE, 0, LOW - 0.1, 0.05, false);
+    for (let n = 0; n < 6; n++) {
+      const g = on(heroes, (n - 2.5) * (POSTER.wide + POSTER.gap), LOW + 0.32 + POSTER.high / 2);
+      put(g, box(POSTER.wide + 0.1, POSTER.high + 0.08, 0.05, 0.02), "#0b0e14", 0, 0, 0.06, false); put(g, ...posterFace(n), 0, 0, 0.1, false);
+      for (const side of [-1, 1]) { const rod = put(g, tube(0.06, 0.06, POSTER.wide + 0.3, 12), COPPER, 0, side * (POSTER.high / 2 + 0.05), 0.12, false); rod.rotation.z = edge; for (const end of [-1, 1]) put(g, ball(0.09, 12, 8), AMBER, end * (POSTER.wide / 2 + 0.16), side * (POSTER.high / 2 + 0.05), 0.12, false); }
+    }
+    put(on(heroes, 0, LOW + POSTER.high + 0.86), new THREE.PlaneGeometry(7.2, 0.6), new THREE.MeshBasicMaterial({ transparent: true, map: picture(1152, 96, (pen, W, H) => {
+      pen.clearRect(0, 0, W, H); pen.fillStyle = "#ffe9a8"; pen.textAlign = "center"; pen.textBaseline = "middle"; pen.font = "700 84px Bahnschrift, 'Segoe UI', sans-serif"; pen.fillText("WALL  OF  HEROES", W / 2, H / 2 + 4);
+      for (const side of [-1, 1]) { pen.fillRect(W / 2 + side * 470 - 80, H / 2 - 3, 160, 6); }
+    }) }), 0, 0, 0.06, false);
     // The captain's bridge has the best view
     const helm = wallAt(-LOWER, (cn + fz0) / 2, edge, FORE, 3.3); windowAt(helm, -1.6, 2, 4.2, "horizon"); windowAt(helm, 2.5, 2, 2.3, "dock"); rib(helm, 0.95);
 
